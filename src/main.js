@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Terrain } from './terrain.js'; import { Rover, MODES } from './rover.js'; import { Rocks } from './rocks.js'; import { SunShadows } from './shadows.js';
-import { Tracks } from './tracks.js'; import { Dust } from './dust.js'; import { Sky } from './sky.js'; import { Sound } from './audio.js'; import { solidify } from './solid.js'; import { Hud } from './hud.js'; import { SITES } from './sites.js'; import { pilot, devtools } from './autopilot.js';
+import { Tracks } from './tracks.js'; import { Dust } from './dust.js'; import { Sky } from './sky.js'; import { Sound } from './audio.js'; import { solidify } from './solid.js'; import { Hud } from './hud.js'; import { Race } from './race.js'; import { SITES } from './sites.js'; import { pilot, devtools } from './autopilot.js';
 
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), V3 = THREE.Vector3;
 const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true });
@@ -12,13 +12,13 @@ const terrain = new Terrain(renderer), snd = new Sound(), E0 = 20;
 const S = window.__g = { renderer, scene, cam, terrain, THREE, state: 'load', time: 0, view: 0, sun: 1, orbit: { yaw: 0, pitch: .22, dist: 7.5 }, keys: {}, photo: false, exposure: 1, ev: 0, done: new Set(), battery: 1 };
 
 // ---------------------------------------------------------------- final image
-let rt, bloom; const fu = { t: { value: null }, uE: { value: 1 }, uT: { value: 0 }, uR: { value: new THREE.Vector2() } };
+let rt, bloom; const fu = { t: { value: null }, uE: { value: 1 }, uT: { value: 0 }, uTV: { value: 0 }, uR: { value: new THREE.Vector2() } };
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: fu, vertexShader: 'out vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
-  fragmentShader: /* glsl */`precision highp float; in vec2 u; out vec4 o; uniform sampler2D t; uniform float uE, uT; uniform vec2 uR;
+  fragmentShader: /* glsl */`precision highp float; in vec2 u; out vec4 o; uniform sampler2D t; uniform float uE, uT, uTV; uniform vec2 uR;
     float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
     vec3 film(vec3 x){ // reversal-film style curve: firm toe, long shoulder
       x*=.62; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
-    void main(){ vec2 d=u-.5; float r2=dot(d,d); vec3 c=texture(t,u).rgb; c*=uE*(1.-.55*r2);
+    void main(){ vec2 d=u-.5; float r2=dot(d,d); vec3 c=texture(t,u).rgb; if(uTV>.5){ vec2 q=(floor(u*vec2(420.,300.))+.5)/vec2(420.,300.); q=mix(u,q,.55); float n=h(vec2(floor(u.y*300.),floor(uT*24.)))-.5; q.x+=n*.0012; c=vec3(texture(t,q+vec2(.0016,0.)).r,texture(t,q).g,texture(t,q-vec2(.0016,0.)).b)*1.12; c+=n*.012; } c*=uE*(1.-.55*r2);
       c=film(c); c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); float l=dot(c,vec3(.3,.6,.1)); c+=(h(gl_FragCoord.xy+fract(uT)*917.)-.5)*mix(.030,.016,l); o=vec4(c,1.); }` })); post.frustumCulled = false;
 const pcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 function resize() {
@@ -29,8 +29,8 @@ function resize() {
 addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- sun position: hour angle east of the meridian
-export const SUNS = [{ name: 'EVA 1', h: 70 }, { name: 'EVA 2', h: 58 }, { name: 'EVA 3', h: 46 }, { name: 'Lunar dawn', h: 84 }, { name: 'Noon', h: 8 }];
-let sky, shadows, pmrem, envScene, rover, rocks, tracks, dust, hud, envRT;
+export const SUNS = [{ name: 'EVA 1', h: 70 }, { name: 'EVA 2', h: 58 }, { name: 'EVA 3', h: 46 }, { name: 'Landing day', h: 79 }, { name: 'Noon', h: 8 }];
+let race, sky, shadows, pmrem, envScene, rover, rocks, tracks, dust, hud, envRT;
 function setSun(i) {
   S.sun = i; const d = sky.setSun(SUNS[i].h); terrain.setSun(d); shadows.invalidate(); const e = d.y;
   // meter off a flat patch of mare, side lit
@@ -45,7 +45,7 @@ const sunLight = new THREE.DirectionalLight(0xfffaf2, E0); scene.add(sunLight, s
 const local = (lat, lon) => { const m = terrain.meta, k = Math.PI / 180 * m.radius; return [(lon - m.lon0) * k * Math.cos(m.lat0 * Math.PI / 180), -(lat - m.lat0) * k]; };
 async function boot() {
   const bar = $('#load i'), stat = $('#stat'), gl = new GLTFLoader(), prog = p => bar.style.width = p * 90 + '%'; resize();
-  const [, rv, rk, st] = await Promise.all([terrain.load('terrain/', prog), gl.loadAsync('models/rover.glb'), gl.loadAsync('models/rocks.glb'), gl.loadAsync('models/site.glb')]);
+  const [, rv, rk, st, gt] = await Promise.all([terrain.load('terrain/', prog), gl.loadAsync('models/rover.glb'), gl.loadAsync('models/rocks.glb'), gl.loadAsync('models/site.glb'), gl.loadAsync('models/gate.glb')]);
   stat.textContent = 'Casting mountain shadows'; await new Promise(r => setTimeout(r, 30));
   pmrem = new THREE.PMREMGenerator(renderer); sky = S.sky = new Sky(scene, terrain.meta.lat0, terrain.meta.lon0);
   shadows = S.shadows = new SunShadows(renderer, scene, terrain.uniforms); tracks = S.tracks = new Tracks(renderer, terrain.uniforms); dust = S.dust = new Dust(terrain.uniforms); scene.add(terrain.mesh, dust.mesh);
@@ -60,15 +60,23 @@ async function boot() {
   for (const g of S.site) solidify(g, terrain, { default: .22, gold_foil: .10, amber_foil: .14, silver_foil: .12, lm_glass: .05, flag_red: .12, flag_white: .12, flag_blue: .12, quartz: .1, nozzle: .2 });
   W[0].set(-4, -1, 17, 0); W[1].set(ax, az, 9, 0); W[2].set(lx, lz, 6, 0); W[3].set(4, -13, 7, 0); rocks.keep.push([ax, az, 5], [lx, lz, 2], [-9, -7.5, 1.5]);
   rover = S.rover = new Rover(rocks); scene.add(rover.attach(rv)); solidify(rover.obj, terrain, { default: .42, gold_foil: .1, silver_foil: .18, visor: .02, gold_mesh: .15, suit: .34, beta_cloth: .42, fender: .55, dial: .05, wire: .5, titanium: .5, black: .3, red: .2 });
-  hud = S.hud = new Hud(terrain, rover, S);
+  hud = S.hud = new Hud(terrain, rover, S); race = S.race = new Race(scene, terrain, rocks, gt.scene); load();
   for (const [i, s] of SUNS.entries()) { const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => setSun(i); $('#suns').append(b); }
   for (const m of Object.values(MODES)) { const b = document.createElement('button'); b.textContent = m === MODES.REAL ? 'Real, 14 km/h' : 'Sport, 40 km/h'; b.onclick = () => setMode(m); b._m = m; $('#modes').append(b); }
   await (S.extra?.() ?? 0); setSun(+(Q.get('sun') ?? 0)); setMode(MODES.SPORT); spawn();
   bar.style.width = '100%'; $('#load').hidden = true; stat.hidden = true; $('#go').hidden = false; S.state = 'menu'; S.ready = true; renderer.setAnimationLoop(frame);
 }
 function setMode(m) { rover.mode = m; document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('sel', b._m === m)); }
-function spawn() { rover.place(4, -13, -250 * Math.PI / 180); for (let i = 0; i < 480; i++) rover.step(1 / 240); }
-function start(kind) { S.kind = kind; S.state = 'play'; $('#menu').hidden = true; $('#hud').classList.remove('off'); snd.start(); snd.quindar(); if (kind === 'traverse') { hud.target(SITES.find(s => !S.done.has(s.id)) ?? null); hud.say('Drive to Elbow Crater. Follow the bearing at the top of the screen.', 7); } else hud.target(null); $('#go button').textContent = 'Resume'; }
+function spawn() { if (S.saved?.p) rover.place(...S.saved.p); else rover.place(4, -13, -250 * Math.PI / 180); for (let i = 0; i < 480; i++) rover.step(1 / 240); }
+const SAVE = 'moonwalk.traverse';
+function load() { try { const d = S.saved = JSON.parse(localStorage.getItem(SAVE)); if (!d) return; S.done.clear(); d.done.forEach(i => S.done.add(i)); hud.mass = d.mass; S.time = d.time; S.battery = d.battery; rover.odo = d.odo; $('[data-start=traverse]').textContent = 'Continue the traverse'; } catch { S.saved = null; } }
+S.save = clear => { if (clear) localStorage.removeItem(SAVE); else if (S.kind === 'traverse' && !S.over) localStorage.setItem(SAVE, JSON.stringify({ done: [...S.done], mass: hud.mass, time: S.time, battery: S.battery, odo: rover.odo, p: [rover.p.x, rover.p.z, -rover.heading * Math.PI / 180] })); };
+function start(kind) {
+  const resume = S.kind === kind && !(kind === 'race' && !race.on); const was = S.kind; S.kind = kind; S.state = 'play'; $('#menu').hidden = true; $('#hud').classList.remove('off'); S.orbit.yaw = 0; snd.start(); if (resume) return; if (was === 'traverse') S.save(); $('[data-start=traverse]').textContent = 'Continue the traverse';
+  if (kind !== 'race') race.stop(); snd.quindar(); $('#card').hidden = true; first = true;
+  if (kind === 'traverse') { if (was) { load(); spawn(); } const n = SITES.find(s => !S.done.has(s.id)) ?? null; hud.target(n); hud.say(n ? `Drive to ${n.name}. Follow the bearing at the top of the screen.` : 'All samples aboard. Drive back to the lunar module.', 7); }
+  else if (kind === 'race') race.begin(rover, hud, S); else hud.target(null);
+}
 document.querySelectorAll('[data-start]').forEach(b => b.onclick = () => start(b.dataset.start));
 
 // ---------------------------------------------------------------- input
@@ -78,14 +86,14 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC') { S.view = (S.view + 1) % VIEWS.length; S.orbit.yaw = 0; } if (e.code === 'KeyT') { setSun((S.sun + 1) % SUNS.length); hud.say('Sun: ' + SUNS[S.sun].name, 2); }
   if (e.code === 'KeyG') { setMode(rover.mode === MODES.REAL ? MODES.SPORT : MODES.REAL); hud.say(rover.mode === MODES.REAL ? 'Real LRV power' : 'Sport power', 2); }
   if (e.code === 'KeyR') { rover.place(rover.p.x, rover.p.z, -rover.heading * Math.PI / 180); }
-  if (e.code === 'KeyP') setPhoto(!S.photo); if (e.code === 'Escape') { S.state = 'menu'; $('#menu').hidden = false; $('#hud').classList.add('off'); }
+  if (e.code === 'KeyP') setPhoto(!S.photo); if (e.code === 'Escape') { S.state = 'menu'; $('#menu').hidden = false; $('#hud').classList.add('off'); setPhoto(false, true); S.save(); }
 });
 addEventListener('keyup', e => { S.keys[e.code] = 0; }); addEventListener('blur', () => { S.keys = {}; });
 let drag = 0; const cv = $('#gl'); cv.addEventListener('pointerdown', e => { drag = 1; cv.setPointerCapture(e.pointerId); }); cv.addEventListener('pointerup', () => { drag = 0; S.idle = 0; });
 cv.addEventListener('pointermove', e => { if (!drag) return; S.orbit.yaw -= e.movementX * .005; S.orbit.pitch = Math.max(-.6, Math.min(1.4, S.orbit.pitch + e.movementY * .004)); S.idle = -2; });
 cv.addEventListener('wheel', e => { S.orbit.dist = Math.max(3, Math.min(60, S.orbit.dist * Math.exp(e.deltaY * .001))); }, { passive: true });
 { const g = $('#reseau'); let h = ''; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const x = 10 + i * 20, y = 10 + j * 20, k = i === 2 && j === 2 ? 1.5 : .8; h += `<path d="M${x - k * .6} ${y}H${x + k * .6}M${x} ${y - k}V${y + k}" stroke="#000c" stroke-width="1" vector-effect="non-scaling-stroke"/>`; } g.innerHTML = h; }
-function setPhoto(on) { S.photo = on; $('#hud').classList.toggle('off', on); $('#reseau').style.display = on ? 'block' : 'none'; }
+function setPhoto(on, menu) { S.photo = on; $('#hud').classList.toggle('off', on || !!menu); $('#reseau').style.display = on ? 'block' : 'none'; }
 function input(dt) {
   const k = S.keys, i = rover.in, pad = navigator.getGamepads?.()[0]; let t = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), b = k.Space ? 1 : 0;
   if (pad) { const a = v => Math.abs(v) < .12 ? 0 : v; t = t || pad.buttons[7].value - pad.buttons[6].value; s = s || a(pad.axes[0]); b = b || +pad.buttons[0].pressed; S.orbit.yaw -= a(pad.axes[2]) * dt * 2.4; S.orbit.pitch += a(pad.axes[3]) * dt * 1.4; }
@@ -123,6 +131,7 @@ function camera(dt) {
   } else {
     tmp.set(...(on ? [-.40, 1.63 - .74, -.02] : [.36, 1.36 - .74, -1.95])).applyQuaternion(q).add(p); cam.position.copy(tmp); cq.setFromEuler(new THREE.Euler(-(o.pitch - .20) - (on ? .13 : .03), o.yaw, 0, 'YXZ')); cam.quaternion.copy(q).multiply(cq); cam.fov = on ? 62 : 38;
   }
+  const isTV = v === 'television' && !S.freeCam ? 1 : 0; if (isTV !== fu.uTV.value) { fu.uTV.value = isTV; $('#tv').classList.toggle('on', !!isTV); }
   if (shake > .02 && !S.photo) { cam.rotateZ((Math.random() - .5) * shake * .006); cam.rotateX((Math.random() - .5) * shake * .010); }
   if (S.freeCam) { cam.position.set(...S.freeCam.p); cam.lookAt(...S.freeCam.t); cam.fov = S.freeCam.fov ?? 45; cr.visible = true; }
   cam.updateProjectionMatrix(); cam.updateMatrixWorld(); first = false;
@@ -136,9 +145,14 @@ function meter(dt) {
   const L = Math.exp(sum / n) * E0, lit = terrain.sunlit(cam.position.x, cam.position.z), t = Math.log(.25 / Math.pow(L, .88) / Math.pow(.42, .12) / (.45 + .55 * lit)); S.meter = S.meter ? S.meter + (t - S.meter) * (1 - Math.exp(-dt * 2.2)) : t; S.exposure = Math.exp(S.meter);
 }
 let last = 0, acc = 0, slow = 0; const DT = 1 / 240;
-function frame(now) { const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; tick(dt); }
+let ema = 0, warm = 0;
+function adapt(ms) { // drop resolution before frame rate if the GPU cannot keep up
+  if (document.hidden || ms > 200 || S.state !== 'play') { warm = 0; return; } ema += (ms - ema) * .04; if (++warm < 150) return; const s = S.scale ?? 1;
+  if (ema > 21 && s > .5) { S.scale = Math.max(.5, s * .85); if (S.scale < .7) terrain.uniforms.uQuality.value = 0; resize(); warm = 0; }
+}
+function frame(now) { adapt(now - last); const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; tick(dt); }
 function sim(dt) {
-  S.time += dt; input(dt); acc += dt; rover.bump *= Math.exp(-dt * 9); while (acc >= DT) { rover.step(DT); acc -= DT; } bumpInto(0, 0, 4.4); const [ax, az] = local(26.13406, 3.62991); bumpInto(ax, az, 1.6); throwDust(dt); S.battery = Math.max(0, S.battery - rover.power * dt / 2.4e7);
+  S.time += dt; input(dt); race.update(dt); acc += dt; rover.bump *= Math.exp(-dt * 9); while (acc >= DT) { rover.step(DT); acc -= DT; } bumpInto(0, 0, 4.4); const [ax, az] = local(26.13406, 3.62991); bumpInto(ax, az, 1.6); throwDust(dt); S.battery = Math.max(0, S.battery - rover.power * dt / 2.4e7);
 }
 function tick(dt) {
   const play = S.state === 'play';
@@ -153,4 +167,4 @@ function render() {
   fu.uE.value = S.exposure * 2 ** S.ev; fu.uT.value = S.time + performance.now() * .001 % 1;
   renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam); bloom.threshold = 2.2 / fu.uE.value; bloom.render(renderer, null, rt, 0, false); renderer.setRenderTarget(null); renderer.render(post, pcam);
 }
-Object.assign(S, { tick, sim, pilot: (...a) => pilot(S, ...a), setSun, setMode, start, spawn, SITES, MODES, setPhoto, render }); devtools(S); boot().catch(e => { console.error(e); $('#stat').textContent = 'Could not load: ' + e.message; });
+Object.assign(S, { tick, sim, pilot: (...a) => pilot(S, ...a), setSun, setMode, start, spawn, SITES, MODES, setPhoto, render }); S.beep = () => snd.quindar(.3); addEventListener('pagehide', () => S.save()); devtools(S); boot().catch(e => { console.error(e); $('#stat').textContent = 'Could not load: ' + e.message; });

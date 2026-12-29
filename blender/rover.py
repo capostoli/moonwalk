@@ -318,7 +318,7 @@ def crew(name, s, commander):
     kill = [v for v in b.verts if v.co.y > .035 and -.085 < v.co.z < .098+.25*max(0, .06-v.co.y) and abs(v.co.x) < .150]
     bmesh.ops.delete(b, geom=kill, context='VERTS'); bmesh.ops.scale(b, vec=(1, 1.05, 1.08), verts=b.verts)
     bmesh.ops.solidify(b, geom=b.faces[:], thickness=-.008); k.absorb(b, suit, Matrix.Translation(H))
-    if commander: k.lathe([(-.016, .1795), (.016, .1795)], red, 40, axis='X', center=H, arc=(62, 190))
+    if commander: k.lathe([(-.016, .170), (-.016, .1905), (.016, .1905), (.016, .170)], red, 40, axis='X', center=H, arc=(62, 190))
     k.box(H+Vector((0, .14, .128)), (.21, .09, .008), suit, .003, rot=(-14, 0, 0))
     for sd in (-1, 1):
         el, wr = P(*hand[sd][0]), P(*hand[sd][1]); dr = (wr-el).normalized()
