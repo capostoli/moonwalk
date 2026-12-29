@@ -53,7 +53,9 @@ export class Rover {
       const vt = pv.addScaledVector(n, -vn), s = vt.length(), F = T.wh.copy(n).multiplyScalar(N); if (s > 1e-3) F.addScaledVector(vt, -Math.min(.7 * N, s * 500) / s); T.F.add(F); T.T.add(r.cross(F));
     }
     v.addScaledVector(T.F, dt / M); T.iq.copy(q).invert(); const tb = T.T.applyQuaternion(T.iq), wb = T.a.copy(w).applyQuaternion(T.iq);
-    const Lx = I.x * wb.x, Ly = I.y * wb.y, Lz = I.z * wb.z; wb.x += (tb.x - (wb.y * Lz - wb.z * Ly)) / I.x * dt; wb.y += (tb.y - (wb.z * Lx - wb.x * Lz)) / I.y * dt; wb.z += (tb.z - (wb.x * Ly - wb.y * Lx)) / I.z * dt; wb.multiplyScalar(1 - .06 * dt); wb.z *= 1 - .9 * dt; if (!this.wheels.some(h => h.touch)) { wb.x *= 1 - .8 * dt; wb.z *= 1 - .8 * dt; } // crew leaning into it
+    const Lx = I.x * wb.x, Ly = I.y * wb.y, Lz = I.z * wb.z; wb.x += (tb.x - (wb.y * Lz - wb.z * Ly)) / I.x * dt; wb.y += (tb.y - (wb.z * Lx - wb.x * Lz)) / I.y * dt; wb.z += (tb.z - (wb.x * Ly - wb.y * Lx)) / I.z * dt; wb.multiplyScalar(1 - .06 * dt); wb.z *= 1 - .9 * dt; if (!this.wheels.some(h => h.touch)) { wb.x *= 1 - .8 * dt; wb.z *= 1 - .8 * dt; }
+    // sport power only: gyros hold the rover level in flight, where 1/6 g leaves seconds to tumble
+    if (mode === MODES.SPORT && this.wheels.filter(h => h.touch).length < 2 && up.y > -.2) { const k = 1 - 2.4 * dt, l = T.b.set(0, 1, 0).applyQuaternion(T.iq); wb.x = wb.x * k + l.z * 5.5 * dt; wb.z = wb.z * k - l.x * 5.5 * dt; } // crew leaning into it
     if (as < .06 && Math.abs(this.drive) < .03) { v.multiplyScalar(1 - 5 * dt); wb.multiplyScalar(1 - 5 * dt); }
     w.copy(wb).applyQuaternion(q); p.addScaledVector(v, dt); const a = w.length() * dt; if (a > 1e-9) q.premultiply(T.dq.setFromAxisAngle(T.b.copy(w).normalize(), a)).normalize(); this.odo += as * dt;
   }
@@ -61,6 +63,12 @@ export class Rover {
     const o = this.obj = new THREE.Group(), body = this.body = gltf.scene; body.position.y = -COM; o.add(body); const f = n => body.getObjectByName(n);
     for (const h of this.wheels) { h.kn = f('steer_' + h.id); h.arm = f('arm_' + h.id); h.wh = f('wheel_' + h.id); h.ky = h.kn.position.y; h.wq = h.wh.quaternion.clone(); }
     this.dish = f('dish'); this.tv = f('tvcam'); this.crewL = f('crew_L'); this.crewR = f('crew_R'); return o;
+  }
+  sway(dt) { // suited crew on webbing seats: loose springs pushed around by the chassis
+    const s = this._s ??= { v: V(), a: V(), q: new THREE.Quaternion(), c: [[52, 5.2], [44, 4.4]].map(([k, d]) => ({ k, d, x: V(), u: V() })), e: new THREE.Euler(), o: V() };
+    s.a.copy(this.v).sub(s.v).divideScalar(dt).clampLength(0, 14).applyQuaternion(s.q.copy(this.q).invert()); s.v.copy(this.v);
+    s.c.forEach((c, i) => { const o = i ? this.crewR : this.crewL, n = 4, h = dt / n; for (let j = 0; j < n; j++) { c.u.addScaledVector(c.x, -c.k * h).addScaledVector(s.a, -h).multiplyScalar(1 - c.d * h); c.x.addScaledVector(c.u, h); } c.x.clampLength(0, .16);
+      const px = i ? .40 : -.40; s.e.set(c.x.z * .95, 0, -c.x.x * .95); o.rotation.copy(s.e); s.o.set(px, .88, .1); o.position.copy(s.o).sub(s.o.applyEuler(s.e)); o.position.y += Math.max(-.012, Math.min(.05, c.x.y * .3)); });
   }
   sync(earth) {
     this.obj.position.copy(this.p); this.obj.quaternion.copy(this.q); const rx = this._rx ??= new THREE.Quaternion(), X = this._X ??= new THREE.Vector3(1, 0, 0);

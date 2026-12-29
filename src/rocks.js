@@ -58,7 +58,7 @@ export class Rocks {
   }
   /** Ground height including rocks big enough to matter to a wheel. */
   height(x, z) {
-    let h = this.t.height(x, z);
+    let h = this.t.soft(x, z);
     for (let k = 1; k < 3; k++) { const S = CLASSES[k].cell, fx = x / S, fz = z / S, ix = Math.floor(fx), iz = Math.floor(fz), e = CLASSES[k].rmax / S; for (let i = fx - ix < e ? -1 : 0; i <= (fx - ix > 1 - e ? 1 : 0); i++) for (let j = fz - iz < e ? -1 : 0; j <= (fz - iz > 1 - e ? 1 : 0); j++) for (const o of this.cell(k, ix + i, iz + j)) { const d = ((x - o.x) ** 2 + (z - o.z) ** 2) / (o.r * o.r * .74); if (d < 1) h = Math.max(h, o.y + o.r * o.sq * .82 * Math.sqrt(1 - d)); } }
     return h;
   }

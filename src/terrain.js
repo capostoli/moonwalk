@@ -95,9 +95,14 @@ export class Terrain {
     if (a1 > 0) h = h * (1 - a1) + a1 * this.#lin(this.h[1], 2048, (x - B.x) / B.res, (z - B.z) / B.res);
     return a0 > 0 ? h * (1 - a0) + a0 * this.#bic(this.h[0], 4096, (x - A.x) / A.res, (z - A.z) / A.res) : h;
   }
-  height(x, z) {
+  /** Ground as a 23 cm wide wire tyre feels it: clods crushed, craterlets kept. */
+  soft(x, z) {
+    if (!this.dBs) { const n = 1024, k = 6; let s = this.dB; for (let pass = 0; pass < 4; pass++) { const o = new Float32Array(n * n), dx = pass & 1 ? 0 : 1; for (let a = 0; a < n; a++) { const at = i => { const q = (i + n) & 1023; return dx ? a * n + q : q * n + a; }; let sum = 0; for (let i = -k; i <= k; i++) sum += s[at(i)]; for (let i = 0; i < n; i++) { o[at(i)] = sum / (2 * k + 1); sum += s[at(i + k + 1)] - s[at(i - k)]; } } s = o; } this.dBs = s; }
+    return this.height(x, z, this.dBs);
+  }
+  height(x, z, dB = this.dB) {
     const m = .60 + .40 * Math.sin(x * .0231 + 1.7 * Math.sin(z * .0173)) * Math.sin(z * .0197 + 1.3 * Math.sin(x * .0119)), a = this.rA, b = this.rB;
-    return this.macro(x, z) + m * this.#lin(this.dA, 1024, (a[0] * x + a[1] * z) * 1024, (a[2] * x + a[3] * z) * 1024, true) + this.#lin(this.dB, 1024, (b[0] * x + b[1] * z) * 1024, (b[2] * x + b[3] * z) * 1024, true);
+    return this.macro(x, z) + m * this.#lin(this.dA, 1024, (a[0] * x + a[1] * z) * 1024, (a[2] * x + a[3] * z) * 1024, true) + this.#lin(dB, 1024, (b[0] * x + b[1] * z) * 1024, (b[2] * x + b[3] * z) * 1024, true);
   }
   normal(x, z, out, e = .12) { return out.set(this.height(x - e, z) - this.height(x + e, z), 2 * e, this.height(x, z - e) - this.height(x, z + e)).normalize(); }
   albedo(x, z) { const b = this.box[0], i = Math.floor((x - b.x) / 8), j = Math.floor((z - b.z) / 8); return i < 0 || j < 0 || i > 1023 || j > 1023 ? 1 : this.albCPU[j * 1024 + i]; }
