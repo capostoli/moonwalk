@@ -186,6 +186,13 @@ export class Terrain {
         uniform vec4 uWalk[4];
         float boots(vec2 p){ float z=0.; for(int k=0;k<2;k++){ vec2 g=p/.52+float(k)*vec2(.37,.71), c=floor(g); float a=h21(c+float(k)*19.), b=h21(c+7.3); vec2 q=p-(c+.5+.32*(vec2(a,b)-.5)-float(k)*vec2(.37,.71))*.52; float dens=0.; for(int i=0;i<4;i++) dens=max(dens,1.-length((c+.5)*.52-uWalk[i].xy)/uWalk[i].z); if(h21(c+3.1)>dens*1.15) continue; float fr=h21(c+11.7); fr=.12+.88*fr*fr;
           float th=a*6.2831+b; q=vec2(cos(th)*q.x+sin(th)*q.y,cos(th)*q.y-sin(th)*q.x); float w=.052-.012*smoothstep(-.02,-.07,q.y)*smoothstep(-.12,-.06,q.y); float d=length(vec2(q.x,max(abs(q.y)-.090,0.)))-w-.012; float in_=smoothstep(.014,-.010,d); z+=fr*(-.017*in_*(1.-.22*fr*smoothstep(-.6,.6,sin(q.y*340.)))+.005*exp(-pow((d-.02)/.018,2.))); } return z; }
+        // boulders too far away for real meshes, drawn as lit hemispheres with a cast shadow
+        void blocks(vec2 p, float cell, float r0, float r1, float dens, float px, inout vec2 sl, inout float shd, inout float al){
+          vec2 g=floor(p/cell), sd=normalize(uSun.xz); float L=length(uSun.xz)/uSun.y;
+          for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 c=g+vec2(i,j); float a=h21(c+cell); if(a>dens) continue;
+            float b=h21(c*1.7+3.1), r=r0+(r1-r0)*b*b*b*b, k=smoothstep(.35,1.1,r/px); if(k<=0.) continue; vec2 q=p-(c+.5+.7*(vec2(h21(c+9.2),h21(c+4.4))-.5))*cell; float w=atan(q.y,q.x); float re=r*(1.+.16*sin(w*3.+a*40.)+.1*sin(w*5.+b*30.)), d=length(q)/re;
+            if(d<1.){ vec2 h=q/re; sl=mix(sl,h/max(.28,sqrt(1.-d*d))*1.1,k); al*=mix(1.,1.18,k); shd=mix(shd,1.,k); }
+            else { vec2 h=vec2(dot(q,-sd),dot(q,vec2(-sd.y,sd.x))); float len=r*(.9+min(L,3.)*.7); if(h.x>0.) shd*=1.-k*.92*smoothstep(1.,.55,h.y*h.y/(r*r)+h.x*h.x/(len*len)); } } }
         void main(){
           vec2 p=vW.xz; vec3 V=normalize(uCam-vW);
           vec2 u0=luv(uL0,p), u1=luv(uL1,p), u2=luv(uL2,p); float a0=edgeIn(u0,.02), a1=edgeIn(u1,.02);
@@ -196,6 +203,12 @@ export class Terrain {
           vec2 sd=sA+sB, sm=vec2(0.);
           float nf=smoothstep(60.,5.,vD);
           if(nf>0.){ vec4 C=texture(tDB,qc), D=texture(tDA,qd); sm=(C.zy*1.25+D.yz*1.2)*nf; }       // centimetre clods
+          float rk=1., ra=1., stp=smoothstep(.27,.46,length(S)), far=smoothstep(300.,800.,vD); vec2 rs=vec2(0.);
+          if(stp*far>0. && vD<9000.){ float px=vD*.0011, cl_=vn(p*.011)*.65+vn(p*.037)*.35;
+            // mare basalt layers standing out below the rille rim, broken and half buried in talus
+            float hy=vW.y+vD*vD/3474800., yy=hy+vn(p*.021)*9.+vn(p*.09)*2.6, led=smoothstep(-92.,-62.,yy)*smoothstep(-4.,-20.,yy)*edgeIn(u0,.02), fy=fract(yy/13.5), face=smoothstep(.0,.12,fy)*smoothstep(.42,.30,fy), br=smoothstep(.44,.60,vn(p*.033+floor(yy/13.5)*7.3)*.7+vn(p*.16)*.3);
+            float f=led*face*br*stp*far; rs+=S*2.2*f+f*(vec2(vn(p*.30),vn(p*.30+31.))-.5)*4.5; ra*=1.+.28*f*(.6+.8*vn(p*.5)); ra*=1.-.45*led*br*stp*far*smoothstep(.10,.0,abs(fy-.45));
+            float de=stp*far*smoothstep(.25,.7,cl_+.25*led*br); vec2 bs=vec2(0.); float bk=1., bl=1.; blocks(p,8.,.5,2.4,.85*de,px,bs,bk,bl); blocks(p,31.,1.3,5.5,.6*de,px,bs,bk,bl); rs+=bs; rk*=bk; ra*=bl; }
           float gr=0.; float gf=smoothstep(9.,1.,vD); if(gf>0.){ gr=(vn(p*170.)+vn(p*390.)-1.)*gf; }
           // wheel tracks
           vec2 st=vec2(0.); float dk=0.; vec2 t0=abs(p-uT0.xy)*uT0.z, t1=abs(p-uT1.xy)*uT1.z; float k0=smoothstep(.48,.44,max(t0.x,t0.y)), k1=smoothstep(.48,.44,max(t1.x,t1.y));
@@ -204,9 +217,9 @@ export class Terrain {
           float wk=0.; for(int i=0;i<4;i++) wk=max(wk,1.-length(p-uWalk[i].xy)/uWalk[i].z);
           if(wk>0. && vD<45.){ float b0=boots(p), e=.006; vec2 bs=vec2(boots(p+vec2(e,0.))-b0,boots(p+vec2(0.,e))-b0)/e; st+=bs*smoothstep(45.,25.,vD)*(1.-.8*dk); }
           if(wk>0.) dk=max(dk,.55*smoothstep(0.,.7,wk));
-          vec2 s=S+sd+sm+st; vec3 n=normalize(vec3(-s.x,1.,-s.y)), gn=normalize(vec3(-S.x,1.,-S.y));
+          vec2 s=S+sd+sm+st+rs; alb*=ra; vec3 n=normalize(vec3(-s.x,1.,-s.y)), gn=normalize(vec3(-S.x,1.,-S.y));
           // detail-scale cast shadows: march the relief toward the sun
-          float sh=sunFrac(cl), hz=length(uSun.xz);
+          float sh=sunFrac(cl)*rk, hz=length(uSun.xz);
           if(sh>0. && vD<150. && uQuality>.5){
             vec2 dir=uSun.xz/hz; float tE=uSun.y/hz-dot(S,dir), h0=A.x*mo+B.x, c=1., t=.05*(1.+.6*ign(gl_FragCoord.xy)); 
             float vl=log2(max(1.,vD*.012/.09)), vb=log2(max(1.,vD*.012/.0166));

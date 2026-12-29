@@ -37,7 +37,7 @@ float macroShadow(vec2 p){
 }
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 float pcf(highp sampler2DShadow t, vec3 c, float rad){
-  float s=0., phi=ign(gl_FragCoord.xy)*6.2831853;
+  c.z=clamp(c.z,0.,1.); float s=0., phi=ign(gl_FragCoord.xy)*6.2831853;
   for(int i=0;i<8;i++){ float r=sqrt((float(i)+.5)/8.), a=float(i)*2.3999632+phi; s+=texture(t,vec3(c.xy+vec2(cos(a),sin(a))*r*rad,c.z)); }
   return s*.125;
 }

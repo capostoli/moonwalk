@@ -35,6 +35,8 @@ Three ways to play:
 
 ![Crew with the plain reflected in their visors](docs/visor.jpg)
 
+![Parked at the rim of Hadley Rille](docs/rille.jpg)
+
 ## What is real
 
 - **Terrain.** 2 m elevation around the landing site and 5 m beyond it (LROC NAC stereo), then SLDEM2015 out to 82 km. The mountains on the horizon are the Apennines, in the right places at the right heights, and they drop away with the Moon's curvature.
@@ -46,7 +48,7 @@ Three ways to play:
 
 ## What is not
 
-Craters under about 10 m, small rocks and soil texture are generated, because no orbital data resolves them. Sport power is about seven times what the LRV had, and it levels the rover in mid-air: at 40 km/h in a sixth of a g, every bump is a jump. Real power has no such help and does not need it. Station positions are matched to named craters and are approximate. Clouds on Earth are procedural.
+Craters under about 10 m, rocks and soil texture are generated, because the elevation data does not resolve them. So are the boulders and rock ledges on the walls of the rille: the walls have the real shape and the ledges sit about where the crew photographed them, but the individual blocks are invented. Sport power is about seven times what the LRV had, and it levels the rover in mid-air: at 40 km/h in a sixth of a g, every bump is a jump. Real power has no such help and does not need it. Station positions are matched to named craters and are approximate. Clouds on Earth are procedural.
 
 ## Rebuilding the assets
 
