@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Terrain } from './terrain.js'; import { Rover, MODES } from './rover.js'; import { Rocks } from './rocks.js'; import { SunShadows } from './shadows.js';
-import { Tracks } from './tracks.js'; import { Dust } from './dust.js'; import { Sky } from './sky.js'; import { Sound } from './audio.js'; import { solidify } from './solid.js'; import { Hud } from './hud.js'; import { Race } from './race.js'; import { SITES } from './sites.js'; import { pilot, devtools } from './autopilot.js';
+import { Tracks } from './tracks.js'; import { Dust } from './dust.js'; import { Sky } from './sky.js'; import { Sound } from './audio.js'; import { solidify, grime } from './solid.js'; import { Hud } from './hud.js'; import { Race } from './race.js'; import { SITES } from './sites.js'; import { pilot, devtools } from './autopilot.js';
 
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), V3 = THREE.Vector3;
 const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true });
@@ -59,7 +59,7 @@ async function boot() {
   const [ax, az] = local(26.13406, 3.62991), [lx, lz] = local(26.13341, 3.62850), W = terrain.uniforms.uWalk.value; S.site = [put('LM', 0, 0, Math.PI / 2, 4.2), put('flag', -9, -7.5, 2.5), put('alsep', ax, az, .4, .6), put('lrrr', lx, lz, Math.PI, .5)];
   for (const g of S.site) solidify(g, terrain, { default: .22, gold_foil: .10, amber_foil: .14, silver_foil: .12, lm_glass: .05, flag_red: .12, flag_white: .12, flag_blue: .12, quartz: .1, nozzle: .2 });
   W[0].set(-4, -1, 17, 0); W[1].set(ax, az, 9, 0); W[2].set(lx, lz, 6, 0); W[3].set(4, -13, 7, 0); rocks.keep.push([ax, az, 5], [lx, lz, 2], [-9, -7.5, 1.5]);
-  rover = S.rover = new Rover(rocks); scene.add(rover.attach(rv)); rover.wu = [0, 1, 2, 3].map(() => new THREE.Vector4()); rover.wn = [0, 1, 2, 3].map(() => new V3(0, 1, 0)); for (const w of rover.wheels) w.wh.traverse(o => { if (o.isMesh && !o.material.userData.wh) { o.material = o.material.clone(); o.material.defines = { ...o.material.defines, FLEX: 1 }; Object.assign(o.material.userData, { wh: rover.wu, wn: rover.wn }); } }); solidify(rover.obj, terrain, { default: .42, gold_foil: .1, silver_foil: .18, visor: .02, gold_mesh: .15, suit: .34, beta_cloth: .42, fender: .55, dial: .05, wire: .5, titanium: .5, black: .3, red: .2 });
+  rover = S.rover = new Rover(rocks); scene.add(rover.attach(rv)); rover.wu = [0, 1, 2, 3].map(() => new THREE.Vector4()); rover.wn = [0, 1, 2, 3].map(() => new V3(0, 1, 0)); for (const w of rover.wheels) w.wh.traverse(o => { if (o.isMesh && !o.material.userData.wh) { o.material = o.material.clone(); o.material.defines = { ...o.material.defines, FLEX: 1 }; Object.assign(o.material.userData, { wh: rover.wu, wn: rover.wn }); } }); solidify(rover.obj, terrain, { default: .42, gold_foil: .1, silver_foil: .18, visor: .02, gold_mesh: .15, suit: .34, beta_cloth: .42, fender: .55, dial: .05, wire: .5, titanium: .5, black: .3, red: .2 }, true);
   terrain.soft(0, 0); hud = S.hud = new Hud(terrain, rover, S); race = S.race = new Race(scene, terrain, rocks, gt.scene); load();
   for (const [i, s] of SUNS.entries()) { const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => setSun(i); $('#suns').append(b); }
   for (const m of Object.values(MODES)) { const b = document.createElement('button'); b.textContent = m === MODES.REAL ? 'Real, 14 km/h' : 'Sport, 40 km/h'; b.onclick = () => setMode(m); b._m = m; $('#modes').append(b); }
@@ -176,7 +176,7 @@ S.probe = all => {
 };
 function render() {
   renderer.info.reset(); rocks.update(rover.p.x, rover.p.z); if (rocks.changed) { rocks.changed = false; shadows.c[1].at.x = 1e9; }
-  sky.update(cam, E0); tracks.update(rover.p.x, rover.p.z); rover.obj.updateMatrixWorld(); shadows.render(rover.p, sky.sunDir); S.probe(pFull); pFull = false; terrain.update(cam); // after the probe, which borrows the ground mesh
+  sky.update(cam, E0); tracks.update(rover.p.x, rover.p.z); rover.obj.updateMatrixWorld(); grime.value.set(1 - Math.exp(-rover.odo / 2200), rover.p.y - .74); shadows.render(rover.p, sky.sunDir); S.probe(pFull); pFull = false; terrain.update(cam); // after the probe, which borrows the ground mesh
   const l = terrain.sunlit(rover.p.x, rover.p.z), e = sky.sunDir.y; dust.u.uL.value.setRGB(.26, .243, .222).multiplyScalar(E0 / 9 * l * (.35 + e)); dust.u.uSun.value.copy(sky.sunDir); dust.update(S.time, S.H);
   fu.uE.value = S.exposure * 2 ** S.ev; fu.uT.value = S.time + performance.now() * .001 % 1;
   renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam); bloom.threshold = 2.2 / fu.uE.value; bloom.render(renderer, null, rt, 0, false); renderer.setRenderTarget(null); renderer.render(post, pcam);

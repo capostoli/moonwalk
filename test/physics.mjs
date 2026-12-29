@@ -17,4 +17,12 @@ r = make(32); z0 = r.p.z; go(r, 10, { throttle: 1 }); ok('cannot climb 32 degree
 r = make(15); const a = r.p.clone(); go(r, 10, { brake: 1 }); ok('parked on 15 degrees, creep in 10 s', a.distanceTo(r.p), 0, .15, ' m');
 const drift = (v, th) => { r = make(); go(r, 30, { throttle: 1 }, () => r.speed * 3.6 > v); let m = 0; go(r, 3, { throttle: th, steer: 1 }, () => { const f = new THREE.Vector3(1, 0, 0).applyQuaternion(r.q); if (r.speed > .3) m = Math.max(m, Math.abs(Math.atan2(r.v.dot(f), r.speed))); }); return m * 57.3; };
 ok('side slip in a full-lock turn at 2 km/h', drift(2, .25), 0, 8, ' deg'); ok('side slip in a hard turn at 11 km/h', drift(11, .5), 10, 45, ' deg'); ok('stays upright in that turn', r.up.y, .95, 1);
+// across a slope: the soil must hold the rover up the hill with only a little crabbing, and it must not roll
+const side = deg => { const t = Math.tan(deg * Math.PI / 180); return { height: x => x * t, normal: (x, z, o) => o.set(-t, 1, 0).normalize() }; };
+const across = deg => { const r = new Rover(side(deg)); r.mode = MODES.REAL; r.place(0, 0, 0); r.q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), deg * Math.PI / 180); go(r, 2, { brake: 1 }); const x = r.p.x, z = r.p.z; go(r, 10, { throttle: .5 }); return { crab: Math.atan2(x - r.p.x, z - r.p.z) * 180 / Math.PI, tilt: Math.acos(r.up.y) * 180 / Math.PI, v: r.speed * 3.6 }; };
+let s = across(15); ok('crab angle driving across 15 degrees', s.crab, 0, 12, ' deg'); ok('lean there', s.tilt, 14, 20, ' deg'); s = across(25); ok('lean across 25 degrees, no rollover', s.tilt, 23, 33, ' deg');
+// in flight only gravity acts
+r = make(); go(r, 10, { brake: 1 }); ok('wheel loads add up to the weight', r.wheels.reduce((a, h) => a + h.load, 0) / (700 * G) * 100, 99, 101, ' %'); r.p.y += 3; const y0 = r.p.y; go(r, 1, {}); ok('free fall in the first second', y0 - r.p.y, .80, .82, ' m');
+// halving the step must not change the result
+const far = n => { const r = make(); Object.assign(r.in, { throttle: 1, steer: .15, brake: 0 }); for (let k = 0; k < 10 * n; k++) r.step(1 / n); return r.p.clone(); }; ok('path change after 10 s when the time step is halved', far(240).distanceTo(far(480)), 0, .5, ' m');
 process.exit(bad ? 1 : 0);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 export const G = 1.62;                       // lunar gravity, m/s^2
 const V = () => new THREE.Vector3(), R = .409, WB = 1.143, TR = .915, M = 700, COM = .74, LOW = .16;
-export const MODES = { REAL: { name: 'LRV', vmax: 3.75, power: 1100, force: 118, damp: [520, 640] }, SPORT: { name: 'SPORT', vmax: 11, power: 5200, force: 330, damp: [720, 900] } };
+export const MODES = { REAL: { name: 'LRV', vmax: 3.75, power: 1100, force: 145, damp: [520, 640] }, SPORT: { name: 'SPORT', vmax: 11, power: 5200, force: 330, damp: [720, 900] } };
 /** Mare regolith under a wire-mesh wheel. Bekker sinkage, Janosi-Hanamoto shear, with the usual textbook values for lunar soil. */
 export const SOIL = { b: .23, L: .22, k: 1400 / .23 + 820000, c: 170, tan: Math.tan(35 * Math.PI / 180), K: .0178 };
 export const sinkage = N => Math.pow(1.5 * Math.max(0, N) / (SOIL.b * SOIL.k * Math.sqrt(2 * R)), 2 / 3);
@@ -34,11 +34,12 @@ export class Rover {
       const ca = Math.cos(h.a), sa = Math.sin(h.a), wf = T.fw.copy(fwd).multiplyScalar(ca).addScaledVector(T.r, sa), ax = T.ax.copy(T.r).multiplyScalar(ca).addScaledVector(fwd, -sa);
       // roll the rim over the ground profile and keep the contact that lifts the wheel most
       let best = -1e9, bt = 0; for (let i = -5; i <= 5; i++) { const th = i * .235, sn = Math.sin(th) * R, cs = Math.cos(th) * R, x = p.x + hub.x + wf.x * sn - up.x * cs, y = p.y + hub.y + wf.y * sn - up.y * cs, z = p.z + hub.z + wf.z * sn - up.z * cs; const pen = g.height(x, z) - y; if (pen > best) { best = pen; bt = th; } }
-      const sink = h.z = Math.min(.06, sinkage(h.load)) + (h.dig ??= 0), comp = best / Math.max(.4, up.y) - sink - (h.flex = (h.flex ?? 0) + (Math.min(.07, h.load * 1.25e-4) - (h.flex ?? 0)) * Math.min(1, dt * 14)), old = h.s; h.s = Math.max(-.12, Math.min(.30, comp)); h.sv = (h.s - old) / dt; h.touch = comp > -.12;
+      h.y0 = (h.y0 ?? 0) + (Math.min(.06, sinkage(h.load)) - (h.y0 ?? 0)) * Math.min(1, dt * 14); // soil and wire both give way over a few hundredths of a second
+      const sink = h.z = h.y0 + (h.dig ??= 0), comp = best / Math.max(.4, up.y) - sink - (h.flex = (h.flex ?? 0) + (Math.min(.07, h.load * 1.25e-4) - (h.flex ?? 0)) * Math.min(1, dt * 14)), old = h.s; h.s = Math.max(-.12, Math.min(.30, comp)); h.sv = (h.s - old) / dt; h.touch = comp > -.12;
       if (!h.touch) { h.load = 0; h.slip = 0; const tq = this.drive * mode.force * R * (Math.abs(h.om * R) < mode.vmax ? 1 : 0); h.om += (tq / 2.2 - h.om * (this.in.brake ? 6 : .15)) * dt; h.th += h.om * dt; continue; }
       const sn = Math.sin(bt) * R, cs = Math.cos(bt) * R; h.c.copy(p).add(hub).addScaledVector(wf, sn).addScaledVector(up, -cs);
       g.normal(h.c.x, h.c.z, h.n, .16); if (Math.abs(bt) > .3) { T.a.copy(wf).multiplyScalar(-Math.sin(bt)).addScaledVector(up, Math.cos(bt)); h.n.lerp(T.a, .6).normalize(); }
-      const x = h.s + .05, stop = Math.max(0, h.s - .055); let N = 5600 * x + 34000 * stop + Math.max(-900, Math.min(2600, h.sv * mode.damp[h.sv > 0 ? 0 : 1])) + (stop > 0 ? Math.max(0, h.sv) * 1500 : 0); N = Math.max(0, Math.min(9000, N)); h.load += (N - h.load) * .25; if (h.sv > .6) this.bump = Math.max(this.bump, Math.min(1, h.sv * N / 5000));
+      const x = h.s + .05, stop = Math.max(0, h.s - .055); let N = 5600 * x + 34000 * stop + Math.max(-900, Math.min(2600, h.sv * mode.damp[h.sv > 0 ? 0 : 1])) + (stop > 0 ? Math.max(0, h.sv) * 1500 : 0); N = Math.max(0, Math.min(9000, N)); h.load += (N - h.load) * (1 - Math.exp(-69 * dt)); if (h.sv > .6) this.bump = Math.max(this.bump, Math.min(1, h.sv * N / 5000));
       const arm = T.a.copy(h.c).sub(p).addScaledVector(up, LOW), pv = T.b.copy(w).cross(arm).add(v);
       const tf = wf.addScaledVector(h.n, -wf.dot(h.n)).normalize(), tl = ax.addScaledVector(h.n, -ax.dot(h.n)).addScaledVector(tf, -ax.dot(tf)).normalize();
       const vl = pv.dot(tf), vs = pv.dot(tl), surf = h.om * R;
@@ -46,8 +47,8 @@ export class Rover {
       const fMax = Math.min(mode.force, mode.power / 4 / Math.max(.3, Math.abs(surf))), over = Math.sign(this.drive) * surf - mode.vmax * (this.drive < 0 ? .4 : 1); let tq = this.drive * fMax * R * Math.max(0, Math.min(1, -over * 1.6)); used += Math.abs(tq * h.om);
       // soil shear: grip builds with slip and never exceeds what the ground can bear
       const den = Math.max(Math.abs(vl), Math.abs(surf), .45), sx = (surf - vl) / den, sy = -vs / den, sl = Math.hypot(sx, sy), pk = sl > 1e-5 ? shear(N, sl) / sl : shear(N, 1e-5) / 1e-5, Fx = pk * sx, Fy = pk * sy;
-      // work done pressing the rut; the rear wheels run in ground the front pair has already packed
-      const Rc = SOIL.b * SOIL.k * h.z * h.z / 2 * (h.sz > 0 ? .45 : 1) * Math.max(-1, Math.min(1, vl / .12));
+      // work done pressing the rut (soil flung out by a spinning wheel costs less than soil pressed down); the rear wheels run in ground the front pair has already packed
+      const zc = h.y0 + .35 * h.dig, Rc = SOIL.b * SOIL.k * zc * zc / 2 * (h.sz > 0 ? .45 : 1) * Math.max(-1, Math.min(1, vl / .12));
       h.dig = Math.max(0, Math.min(.04, h.dig + (Math.min(6, Math.abs(surf - vl)) * .010 * Math.min(1, N / 200) - h.dig * Math.abs(vl) * 1.6) * dt));
       const brk = this.in.brake * 420 + (Math.abs(this.drive) < .03 ? 26 : 0) + 5; // brakes, motor drag, bearings
       h.om += (tq - Fx * R) / 2.2 * dt / (1 + pk / den * R * R * dt / 2.2); const db = brk * R / 2.2 * dt; h.om = Math.abs(h.om) < db ? 0 : h.om - Math.sign(h.om) * db;
