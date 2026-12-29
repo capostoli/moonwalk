@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MoonWalk: Hadley Rille</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/src/style.css"></head>
+<body><canvas id="gl"></canvas>
+<div id="hud" class="off">
+  <div id="nav"><canvas id="tape" width="840" height="76"></canvas><div id="tgt"><b></b><span></span></div></div>
+  <div id="gauge"><div class="big"><b id="spd">0</b><i>km/h</i></div><dl><dt>Slope</dt><dd id="slp"></dd><dt>Battery</dt><dd id="bat"></dd><dt>Driven</dt><dd id="odo"></dd><dt>Drive</dt><dd id="mode"></dd></dl></div>
+  <div id="map"><canvas width="440" height="440"></canvas></div>
+  <div id="act"><span></span><div><i></i></div></div>
+  <div id="msg"></div>
+</div>
+<svg id="reseau" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+<section id="menu"><div class="in"><h1>Hadley Rille</h1><p class="sub">Drive the Apollo 15 Lunar Roving Vehicle across the real landing site, rebuilt from Lunar Reconnaissance Orbiter data.</p>
+  <div id="load"><i></i></div><p id="stat">Loading terrain</p>
+  <div id="go" hidden><button data-start="traverse">Start the traverse</button><button data-start="free" class="alt">Free drive</button></div>
+  <div class="row"><fieldset><legend>Sun</legend><div id="suns"></div></fieldset><fieldset><legend>Rover</legend><div id="modes"></div></fieldset></div>
+  <table><tr><td><kbd>W</kbd><kbd>S</kbd></td><td>Drive, reverse</td><td><kbd>C</kbd></td><td>Camera</td></tr><tr><td><kbd>A</kbd><kbd>D</kbd></td><td>Steer</td><td><kbd>P</kbd></td><td>Photo mode</td></tr><tr><td><kbd>Space</kbd></td><td>Brake</td><td><kbd>G</kbd></td><td>LRV or sport power</td></tr><tr><td><kbd>E</kbd></td><td>Collect sample (hold)</td><td><kbd>T</kbd></td><td>Move the sun</td></tr><tr><td><kbd>R</kbd></td><td>Right the rover</td><td><kbd>Esc</kbd></td><td>Pause</td></tr></table>
+  <p class="cr">Terrain and imagery: NASA/GSFC/Arizona State University (LROC), LOLA and Kaguya teams. Earth: NASA Blue Marble.</p></div></section>
+<section id="card" hidden></section>
+<script type="module" src="/src/main.js"></script></body></html>

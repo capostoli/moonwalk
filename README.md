@@ -1,0 +1,56 @@
+# MoonWalk
+
+A lunar rover driving game on the real Apollo 15 landing site. The ground under the wheels is NASA elevation data, the rover is modelled in Blender, and it runs in a browser.
+
+![The rover on Hadley plain](docs/hero.jpg)
+
+## Play
+
+Needs [Node](https://nodejs.org) 20 or newer and a desktop GPU with about 1 GB of free video memory.
+
+```sh
+npm install
+npm run dev
+```
+
+Open http://localhost:5199.
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| W / S | Drive, reverse | C | Change camera |
+| A / D | Steer | P | Photo mode |
+| Space | Brake | G | Real or sport power |
+| E (hold) | Collect a sample | T | Move the sun |
+| R | Right the rover | Esc | Pause |
+
+Drag to look around, scroll to zoom. A gamepad works too.
+
+## What is real
+
+- **Terrain.** 2 m elevation around the landing site and 5 m beyond it (LROC NAC stereo), then SLDEM2015 out to 82 km. The mountains on the horizon are the Apennines, in the right places at the right heights, and they drop away with the Moon's curvature.
+- **Surface tone.** 0.5 m and 1.2 m LROC orthophotos, with the original sunlight divided out so the game can light the ground itself.
+- **Light.** Hapke reflectance, the model planetary scientists fit to lunar photometry. It gives the bright halo opposite the sun and the lack of darkening toward the horizon that make Moon photographs look the way they do. The sun is half a degree wide, the sky is black and shadows are filled only by light bounced off the ground.
+- **Rover.** Real dimensions, 700 kg loaded, 1.62 m/s² gravity, four motors, steering on both axles. Real mode is held to about 14 km/h.
+- **Dust.** No air, so each grain follows a parabola and nothing hangs in the sky.
+
+## What is not
+
+Craters under about 10 m, small rocks and soil texture are generated, because no orbital data resolves them. Sport power is about seven times what the LRV had. Station positions are matched to named craters and are approximate. Clouds on Earth are procedural.
+
+## Rebuilding the assets
+
+```sh
+python -m venv .venv && .venv/Scripts/pip install numpy scipy pillow rasterio
+.venv/Scripts/python tools/fetch_data.py      # 1.6 GB of public rasters into data/raw
+.venv/Scripts/python tools/build_terrain.py   # writes public/terrain
+blender -b -P blender/rover.py                # writes public/models
+blender -b -P blender/rocks.py
+blender -b -P blender/site.py
+```
+
+## Data credits
+
+- LROC NAC DTMs and orthophotos `NAC_DTM_APOLLO15` and `NAC_DTM_APOLLO15_2`: NASA/GSFC/Arizona State University
+- SLDEM2015: Barker et al. (2016), LOLA and Kaguya teams
+- Feature coordinates: IAU/USGS Gazetteer of Planetary Nomenclature. Lander coordinates: LROC (2016)
+- Earth texture: NASA Blue Marble

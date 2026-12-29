@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/raw/
+data/work/
+.venv/
+*.blend1
+__pycache__/
+shots/

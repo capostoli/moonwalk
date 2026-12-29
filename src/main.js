@@ -1,0 +1,140 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { Terrain } from './terrain.js'; import { Rover, MODES } from './rover.js'; import { Rocks } from './rocks.js'; import { SunShadows } from './shadows.js';
+import { Tracks } from './tracks.js'; import { Dust } from './dust.js'; import { Sky } from './sky.js'; import { Sound } from './audio.js'; import { solidify } from './solid.js'; import { Hud } from './hud.js'; import { SITES } from './sites.js';
+
+const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), V3 = THREE.Vector3;
+const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, .08, 600000); cam.layers.enableAll(); scene.add(cam);
+const terrain = new Terrain(renderer), snd = new Sound(), E0 = 20;
+const S = window.__g = { renderer, scene, cam, terrain, THREE, state: 'load', time: 0, view: 0, sun: 1, orbit: { yaw: 0, pitch: .22, dist: 7.5 }, keys: {}, photo: false, exposure: 1, ev: 0, done: new Set(), battery: 1 };
+
+// ---------------------------------------------------------------- final image
+let rt, bloom; const fu = { t: { value: null }, uE: { value: 1 }, uT: { value: 0 }, uR: { value: new THREE.Vector2() } };
+const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: fu, vertexShader: 'out vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
+  fragmentShader: /* glsl */`precision highp float; in vec2 u; out vec4 o; uniform sampler2D t; uniform float uE, uT; uniform vec2 uR;
+    float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+    vec3 film(vec3 x){ // reversal-film style curve: firm toe, long shoulder
+      x*=.62; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+    void main(){ vec2 d=u-.5; float r2=dot(d,d); vec3 c=vec3(texture(t,u+d*r2*.0035).r,texture(t,u).g,texture(t,u-d*r2*.0035).b); c*=uE*(1.-.55*r2);
+      c=film(c); c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); float l=dot(c,vec3(.3,.6,.1)); c+=(h(gl_FragCoord.xy+fract(uT)*917.)-.5)*mix(.030,.016,l); o=vec4(c,1.); }` })); post.frustumCulled = false;
+const pcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+function resize() {
+  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio, +(Q.get('pr') ?? 1.5)) * (S.scale ?? 1); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+  const W = Math.floor(w * pr), H = Math.floor(h * pr); rt?.dispose(); const dt = new THREE.DepthTexture(W, H, THREE.FloatType); rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, depthTexture: dt }); fu.t.value = rt.texture; fu.uR.value.set(W, H);
+  if (!bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(W, H), .22, .75, 1.0); } bloom.setSize(W, H); S.H = H;
+}
+addEventListener('resize', resize);
+
+// ---------------------------------------------------------------- sun position: hour angle east of the meridian
+export const SUNS = [{ name: 'EVA 1', h: 70 }, { name: 'EVA 2', h: 58 }, { name: 'EVA 3', h: 46 }, { name: 'Lunar dawn', h: 84 }, { name: 'Noon', h: 8 }];
+let sky, shadows, pmrem, envScene, rover, rocks, tracks, dust, hud, envRT;
+function setSun(i) {
+  S.sun = i; const d = sky.setSun(SUNS[i].h); terrain.setSun(d); shadows.invalidate(); const e = d.y;
+  // meter off a flat patch of mare, side lit
+  S.exposure = .60 / Math.pow(Math.max(.10, e), .62); terrain.uniforms.uAmb.value = .010; 
+  envScene.u.s.value.copy(d); const n = pmrem.fromScene(envScene, .02, .1, 100); envRT?.dispose(); envRT = n; scene.environment = n.texture; sunLight.position.copy(d);
+  document.querySelectorAll('#suns button').forEach((b, k) => b.classList.toggle('sel', k === i));
+}
+const sunLight = new THREE.DirectionalLight(0xfffaf2, E0); scene.add(sunLight, sunLight.target);
+{ envScene = new THREE.Scene(); envScene.u = { s: { value: new V3() }, e: { value: E0 } }; envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: envScene.u, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec3 d; uniform vec3 s; uniform float e; void main(){ vec3 v=normalize(d); float g=smoothstep(.03,-.04,v.y+.02*sin(v.x*9.)*cos(v.z*7.)); float ph=dot(v,s); vec3 c=vec3(.034,.031,.0275)*e*(.35+s.y)*(1.+1.1*pow(max(0.,-ph),2.)); gl_FragColor=vec4(c*g,1.); }' }))); }
+
+// ---------------------------------------------------------------- boot
+const local = (lat, lon) => { const m = terrain.meta, k = Math.PI / 180 * m.radius; return [(lon - m.lon0) * k * Math.cos(m.lat0 * Math.PI / 180), -(lat - m.lat0) * k]; };
+async function boot() {
+  const bar = $('#load i'), stat = $('#stat'), gl = new GLTFLoader(), prog = p => bar.style.width = p * 90 + '%'; resize();
+  const [, rv, rk] = await Promise.all([terrain.load('terrain/', prog), gl.loadAsync('models/rover.glb'), gl.loadAsync('models/rocks.glb')]);
+  stat.textContent = 'Casting mountain shadows'; await new Promise(r => setTimeout(r, 30));
+  pmrem = new THREE.PMREMGenerator(renderer); sky = S.sky = new Sky(scene, terrain.meta.lat0, terrain.meta.lon0);
+  shadows = S.shadows = new SunShadows(renderer, scene, terrain.uniforms); tracks = S.tracks = new Tracks(renderer, terrain.uniforms); dust = S.dust = new Dust(); scene.add(terrain.mesh, dust.mesh);
+  const geos = [...Array(8)].map((_, k) => [0, 1].map(l => rk.scene.getObjectByName(`rock${k}_${l}`).geometry)); rocks = S.rocks = new Rocks(terrain, geos); scene.add(rocks.group); rocks.keep.push([0, 0, 14]);
+  for (const s of SITES) {
+    if (s.rille) { let x = -900; while (x > -3500 && terrain.macro(x, 250) > terrain.macro(x + 120, 250) - 26) x -= 10; s.x = x + 95; s.z = 250; }
+    else { let [x, z] = local(s.lat, s.lon); if (s.id !== 'george') { let b = 1e9, bx = x, bz = z; for (let i = -300; i <= 300; i += 20) for (let j = -300; j <= 300; j += 20) { const h = terrain.macro(x + i, z + j) - (terrain.macro(x + i + 260, z + j) + terrain.macro(x + i - 260, z + j) + terrain.macro(x + i, z + j + 260) + terrain.macro(x + i, z + j - 260)) / 4; if (h < b) { b = h; bx = x + i; bz = z + j; } } x = bx; z = bz; } s.x = x + s.off[0]; s.z = z + s.off[1]; }
+  }
+  rover = S.rover = new Rover(rocks); scene.add(rover.attach(rv)); solidify(rover.obj, terrain, { default: .42, gold_foil: .1, silver_foil: .18, visor: .02, gold_mesh: .15, suit: .34, beta_cloth: .42, fender: .55, dial: .05, wire: .5, titanium: .5, black: .3, red: .2 });
+  hud = S.hud = new Hud(terrain, rover, S);
+  for (const [i, s] of SUNS.entries()) { const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => setSun(i); $('#suns').append(b); }
+  for (const m of Object.values(MODES)) { const b = document.createElement('button'); b.textContent = m === MODES.REAL ? 'Real, 14 km/h' : 'Sport, 40 km/h'; b.onclick = () => setMode(m); b._m = m; $('#modes').append(b); }
+  await (S.extra?.() ?? 0); setSun(+(Q.get('sun') ?? 1)); setMode(MODES.SPORT); spawn();
+  bar.style.width = '100%'; $('#load').hidden = true; stat.hidden = true; $('#go').hidden = false; S.state = 'menu'; S.ready = true; renderer.setAnimationLoop(frame);
+}
+function setMode(m) { rover.mode = m; document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('sel', b._m === m)); }
+function spawn() { rover.place(18, 14, 1.25); for (let i = 0; i < 480; i++) rover.step(1 / 240); }
+function start(kind) { S.kind = kind; S.state = 'play'; $('#menu').hidden = true; $('#hud').classList.remove('off'); snd.start(); snd.quindar(); if (kind === 'traverse') { hud.target(SITES.find(s => !S.done.has(s.id)) ?? null); hud.say('Drive to Elbow Crater. Follow the bearing at the top of the screen.', 7); } else hud.target(null); $('#go button').textContent = 'Resume'; }
+document.querySelectorAll('[data-start]').forEach(b => b.onclick = () => start(b.dataset.start));
+
+// ---------------------------------------------------------------- input
+const VIEWS = ['chase', 'commander', 'television', 'low'];
+addEventListener('keydown', e => {
+  if (e.repeat) return; S.keys[e.code] = 1; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (S.state !== 'play') { if (e.code === 'Escape' && S.kind) start(S.kind); return; }
+  if (e.code === 'KeyC') { S.view = (S.view + 1) % VIEWS.length; S.orbit.yaw = 0; } if (e.code === 'KeyT') { setSun((S.sun + 1) % SUNS.length); hud.say('Sun: ' + SUNS[S.sun].name, 2); }
+  if (e.code === 'KeyG') { setMode(rover.mode === MODES.REAL ? MODES.SPORT : MODES.REAL); hud.say(rover.mode === MODES.REAL ? 'Real LRV power' : 'Sport power', 2); }
+  if (e.code === 'KeyR') { rover.place(rover.p.x, rover.p.z, -rover.heading * Math.PI / 180); }
+  if (e.code === 'KeyP') photo(!S.photo); if (e.code === 'Escape') { S.state = 'menu'; $('#menu').hidden = false; $('#hud').classList.add('off'); }
+});
+addEventListener('keyup', e => { S.keys[e.code] = 0; }); addEventListener('blur', () => { S.keys = {}; });
+let drag = 0; const cv = $('#gl'); cv.addEventListener('pointerdown', e => { drag = 1; cv.setPointerCapture(e.pointerId); }); cv.addEventListener('pointerup', () => { drag = 0; S.idle = 0; });
+cv.addEventListener('pointermove', e => { if (!drag) return; S.orbit.yaw -= e.movementX * .005; S.orbit.pitch = Math.max(-.6, Math.min(1.4, S.orbit.pitch + e.movementY * .004)); S.idle = -2; });
+cv.addEventListener('wheel', e => { S.orbit.dist = Math.max(3, Math.min(60, S.orbit.dist * Math.exp(e.deltaY * .001))); }, { passive: true });
+{ const g = $('#reseau'); let h = ''; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const x = 10 + i * 20, y = 10 + j * 20, k = i === 2 && j === 2 ? 1.5 : .8; h += `<path d="M${x - k * .6} ${y}H${x + k * .6}M${x} ${y - k}V${y + k}" stroke="#000c" stroke-width="1" vector-effect="non-scaling-stroke"/>`; } g.innerHTML = h; }
+function photo(on) { S.photo = on; $('#hud').classList.toggle('off', on); $('#reseau').style.display = on ? 'block' : 'none'; }
+function input(dt) {
+  const k = S.keys, i = rover.in, pad = navigator.getGamepads?.()[0]; let t = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), b = k.Space ? 1 : 0;
+  if (pad) { const a = v => Math.abs(v) < .12 ? 0 : v; t = t || pad.buttons[7].value - pad.buttons[6].value; s = s || a(pad.axes[0]); b = b || +pad.buttons[0].pressed; S.orbit.yaw -= a(pad.axes[2]) * dt * 2.4; S.orbit.pitch += a(pad.axes[3]) * dt * 1.4; }
+  if (t < 0 && rover.speed > .8) { b = Math.max(b, -t); t = 0; } if (t > 0 && rover.speed < -.8) { b = 1; t = 0; }
+  if (S.battery <= 0) t *= .25; if (S.auto) ({ t, s, b } = S.auto); i.throttle = t; i.steer = s; i.brake = b;
+}
+
+// ---------------------------------------------------------------- dust from each wheel
+const tmp = new V3(), tv = new V3(), nn = new V3();
+function throwDust(dt) {
+  const f = new V3(0, 0, -1).applyQuaternion(rover.q), r = new V3(1, 0, 0).applyQuaternion(rover.q);
+  for (const w of rover.wheels) {
+    tracks.add(w.id, w.c.x, w.c.z, .018 + Math.min(.022, w.load * 3e-5), Math.min(1, Math.abs(w.slip) / 3), w.touch && w.load > 5); if (!w.touch || w.load < 20) continue;
+    const rim = Math.abs(w.om * .409), sl = Math.abs(w.slip), rate = Math.min(1500, rim * rim * 11 + sl * 230 + rim * 24) * Math.min(1.4, w.load / 280); w.acc = (w.acc ?? 0) + rate * dt; const dir = Math.sign(w.om) || 1, cs = Math.cos(w.a), sn = Math.sin(w.a);
+    while (w.acc > 1) { w.acc--; const fan = Math.random(), th = .12 + fan * fan * 1.15, sp = rim * (.45 + .62 * Math.random()), o = (Math.random() - .5) * .23;
+      tv.copy(f).multiplyScalar(cs).addScaledVector(r, sn); tmp.copy(w.c).addScaledVector(tv, -dir * .08).addScaledVector(r, o); tmp.y += .01;
+      // leaves the rim tangentially: backward relative to the hub, carried forward with the rover
+      const vx = rover.v.x - tv.x * dir * sp * Math.cos(th), vz = rover.v.z - tv.z * dir * sp * Math.cos(th), vy = sp * Math.sin(th) * .82 + Math.random() * .12, sc = .10 + rim * .055;
+      const v = nn.set(vx + r.x * (o * 1.6 + (Math.random() - .5) * sc) * (1 + sl * .3), vy, vz + r.z * (o * 1.6 + (Math.random() - .5) * sc) * (1 + sl * .3)); let life = 2 * vy / 1.62 + .06; const gx = tmp.x + v.x * life, gz = tmp.z + v.z * life, dh = terrain.macro(gx, gz) - terrain.macro(tmp.x, tmp.z); life = (vy + Math.sqrt(Math.max(.01, vy * vy - 3.24 * dh))) / 1.62 + .03;
+      dust.emit(tmp, v, S.time - Math.random() * dt, life); }
+  }
+}
+
+// ---------------------------------------------------------------- cameras
+const cp = new V3(), ct = new V3(), cq = new THREE.Quaternion(), cy = { yaw: 0 }; let shake = 0, first = true;
+function camera(dt) {
+  const v = VIEWS[S.view], o = S.orbit, q = rover.q, p = rover.p; S.idle = (S.idle ?? 0) + dt; if (S.idle > 1.5 && !drag && Math.abs(rover.speed) > 1 && !S.photo) { o.yaw *= Math.exp(-dt * 1.6); o.pitch += (.20 - o.pitch) * (1 - Math.exp(-dt * 1.2)); }
+  const hd = -rover.heading * Math.PI / 180; let dy = Math.atan2(Math.sin(hd - cy.yaw), Math.cos(hd - cy.yaw)); cy.yaw += dy * (first ? 1 : 1 - Math.exp(-dt * 3.2)); shake += (rover.bump - shake) * Math.min(1, dt * 20);
+  const cr = rover.crewL, on = v === 'commander'; cr.visible = !on;
+  if (v === 'chase' || v === 'low') {
+    const D = v === 'low' ? Math.min(o.dist, 4.6) : o.dist, a = cy.yaw + o.yaw + (v === 'low' ? .55 : 0), pit = v === 'low' ? Math.min(o.pitch, .22) - .16 : o.pitch, tgt = ct.set(p.x, p.y + (v === 'low' ? .1 : .55), p.z), want = tmp.set(Math.sin(a) * Math.cos(pit), Math.sin(pit), Math.cos(a) * Math.cos(pit)).multiplyScalar(D).add(tgt);
+    if (first) cp.copy(want); else { cp.add(tv.copy(rover.v).multiplyScalar(dt)); cp.lerp(want, 1 - Math.exp(-dt * 7)); } const m = terrain.height(cp.x, cp.z) + .32; if (cp.y < m) cp.y = m;
+    cam.position.copy(cp); cam.lookAt(tgt); cam.fov = (v === 'low' ? 42 : 46) + Math.min(9, Math.abs(rover.speed) * .8);
+  } else {
+    tmp.set(...(on ? [-.40, 1.63 - .74, -.02] : [.36, 1.36 - .74, -1.95])).applyQuaternion(q).add(p); cam.position.copy(tmp); cq.setFromEuler(new THREE.Euler(-(o.pitch - .20) - (on ? .13 : .03), o.yaw, 0, 'YXZ')); cam.quaternion.copy(q).multiply(cq); cam.fov = on ? 62 : 38;
+  }
+  if (shake > .02 && !S.photo) { cam.rotateZ((Math.random() - .5) * shake * .006); cam.rotateX((Math.random() - .5) * shake * .010); }
+  if (S.freeCam) { cam.position.set(...S.freeCam.p); cam.lookAt(...S.freeCam.t); cam.fov = S.freeCam.fov ?? 45; cr.visible = true; }
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld(); first = false;
+}
+
+let last = 0, acc = 0, slow = 0; const DT = 1 / 240;
+function frame(now) { const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; tick(dt); }
+function tick(dt) {
+  const play = S.state === 'play';
+  if (play && !S.hold) { S.time += dt; input(dt); acc += dt; rover.bump *= Math.exp(-dt * 9); while (acc >= DT) { rover.step(DT); acc -= DT; } throwDust(dt); S.battery = Math.max(0, S.battery - rover.power * dt / 2.4e7); hud.update(dt, snd); snd.update(rover.speed, Math.abs(rover.drive), rover.bump); }
+  else if (S.state === 'menu') { S.menuT = (S.menuT ?? 0) + dt; S.orbit.yaw = S.kind ? S.orbit.yaw + dt * .03 : 2.35 + Math.sin(S.menuT * .05) * .5; S.orbit.pitch = .10; }
+  rover.sync(sky.earthDir); camera(dt); render();
+}
+function render() {
+  renderer.info.reset(); rocks.update(rover.p.x, rover.p.z); if (rocks.changed) { rocks.changed = false; shadows.c[1].at.x = 1e9; }
+  sky.update(cam, E0); terrain.update(cam); tracks.update(rover.p.x, rover.p.z); rover.obj.updateMatrixWorld(); shadows.render(rover.p, sky.sunDir);
+  const l = terrain.sunlit(rover.p.x, rover.p.z), e = sky.sunDir.y; dust.u.uL.value.setRGB(.26, .243, .222).multiplyScalar(E0 / 9 * l * (.35 + e)); dust.u.uSun.value.copy(sky.sunDir); dust.update(S.time, S.H);
+  fu.uE.value = S.exposure * 2 ** S.ev; fu.uT.value = S.time + performance.now() * .001 % 1;
+  renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam); bloom.render(renderer, null, rt, 0, false); renderer.setRenderTarget(null); renderer.render(post, pcam);
+}
+Object.assign(S, { tick, setSun, setMode, start, spawn, SITES, MODES, photo, render }); boot().catch(e => { console.error(e); $('#stat').textContent = 'Could not load: ' + e.message; });

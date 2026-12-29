@@ -1,0 +1,24 @@
+import * as THREE from 'three';
+import { HEIGHT, LIGHT } from './glsl.js';
+/** Give a standard PBR material lunar sunlight, our shadow maps and a coat of dust. */
+export function solid(m, terrain, dust = .5) {
+  if (m.userData.solid) return; m.userData.solid = true; m.envMapIntensity = 1;
+  m.onBeforeCompile = s => {
+    const u = terrain.uniforms; for (const k of ['tH0', 'tH1', 'tH2', 'tDA', 'tDB', 'uL0', 'uL1', 'uL2', 'uRotA', 'uRotB', 'tS0', 'tS1', 'tS2', 'uSun', 'uSunE', 'uAmb', 'tSM0', 'tSM1', 'uSMat0', 'uSMat1', 'uSMi', 'uCam']) s.uniforms[k] = u[k];
+    s.uniforms.uDust = { value: dust }; m.userData.u = s.uniforms;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP, vWN, vOP; uniform vec3 uCam;')
+      .replace('#include <project_vertex>', `vec4 wq=modelMatrix*vec4(transformed,1.); vWP=wq.xyz; vWN=mat3(modelMatrix)*objectNormal; vOP=position; vec2 dq=wq.xz-uCam.xz; wq.y-=dot(dq,dq)/3474800.; vec4 mvPosition=viewMatrix*wq; gl_Position=projectionMatrix*mvPosition;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DShadow;\nvarying vec3 vWP, vWN, vOP; uniform float uDust;\n' + HEIGHT + LIGHT.replace(/uniform highp/g, 'uniform highp') + `
+      float hh3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+      float nn3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(hh3(i),hh3(i+vec3(1,0,0)),f.x),mix(hh3(i+vec3(0,1,0)),hh3(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh3(i+vec3(0,0,1)),hh3(i+vec3(1,0,1)),f.x),mix(hh3(i+vec3(0,1,1)),hh3(i+1.),f.x),f.y),f.z); }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        float dn=nn3(vOP*7.)*.55+nn3(vOP*31.)*.3+nn3(vOP*120.)*.15, dU=clamp(normalize(vWN).y*.6+.4,0.,1.);
+        float dA=clamp(smoothstep(.72,.18,dn-uDust*.55-dU*.12+.12)*uDust*1.35,0.,.95);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.104,.092),dA); roughnessFactor=mix(roughnessFactor,.98,dA)+(nn3(vOP*60.)-.5)*.10;`)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-dA;')
+      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+        { float sS=macroShadow(vWP.xz); if(sS>0.) sS*=objShadow(vWP,normalize(vWN)*(gl_FrontFacing?1.:-1.)); reflectedLight.directDiffuse*=sS; reflectedLight.directSpecular*=sS; }`);
+  };
+  m.customProgramCacheKey = () => 'solid';
+}
+export const solidify = (root, terrain, dust = {}) => root.traverse(o => { if (o.isMesh) { o.layers.enable(1); for (const m of [].concat(o.material)) solid(m, terrain, dust[m.name] ?? dust.default ?? .5); } });

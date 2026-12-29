@@ -1,0 +1,70 @@
+import * as THREE from 'three';
+export const G = 1.62;                       // lunar gravity, m/s^2
+const V = () => new THREE.Vector3(), R = .409, WB = 1.143, TR = .915, M = 700, COM = .74;
+export const MODES = { REAL: { name: 'LRV', vmax: 3.9, power: 800, force: 150 }, SPORT: { name: 'SPORT', vmax: 11, power: 5200, force: 330 } };
+const I = new THREE.Vector3(430, 520, 250);  // pitch, yaw, roll inertia about the centre of mass
+
+export class Rover {
+  constructor(ground) {
+    this.ground = ground; this.p = V(); this.v = V(); this.q = new THREE.Quaternion(); this.w = V(); this.mode = MODES.SPORT;
+    this.in = { throttle: 0, steer: 0, brake: 0 }; this.steer = 0; this.drive = 0; this.odo = 0; this.bump = 0; this.power = 0;
+    this.wheels = [['FL', -1, -1], ['FR', 1, -1], ['RL', -1, 1], ['RR', 1, 1]].map(([id, sx, sz]) => ({ id, sx, sz, base: new THREE.Vector3(sx * TR, R - COM, sz * WB), s: 0, sv: 0, om: 0, th: 0, a: 0, load: 0, slip: 0, touch: false, c: V(), n: new THREE.Vector3(0, 1, 0), vs: V() }));
+    this.hull = []; for (const x of [-.5, .5]) for (const z of [-1.55, 0, 1.55]) this.hull.push(new THREE.Vector3(x, .42 - COM, z)); for (const x of [-.55, .55]) for (const z of [-.1, .5]) this.hull.push(new THREE.Vector3(x, 1.75 - COM, z)); this.hull.push(new THREE.Vector3(-.36, 1.9 - COM, -1.5));
+  }
+  place(x, z, yaw = 0) { this.p.set(x, this.ground.height(x, z) + COM + .25, z); this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw); for (const w of this.wheels) { w.om = 0; w.s = 0; } this.steer = 0; }
+  get heading() { const f = this.fwd ??= V(); f.set(0, 0, -1).applyQuaternion(this.q); return (Math.atan2(f.x, -f.z) * 180 / Math.PI + 360) % 360; }
+  get speed() { return this.v.dot((this._f ??= V()).set(0, 0, -1).applyQuaternion(this.q)); }
+  get up() { return (this._u ??= V()).set(0, 1, 0).applyQuaternion(this.q); }
+  step(dt) {
+    const { p, v, q, w, ground: g, mode } = this, T = this.t ??= { F: V(), T: V(), f: V(), r: V(), u: V(), a: V(), b: V(), c: V(), wh: V(), fw: V(), ax: V(), iq: new THREE.Quaternion(), dq: new THREE.Quaternion() };
+    const fwd = T.f.set(0, 0, -1).applyQuaternion(q), up = T.u.set(0, 1, 0).applyQuaternion(q); T.r.set(1, 0, 0).applyQuaternion(q);
+    const sp = v.dot(fwd), as = Math.abs(sp);
+    T.F.set(0, -M * G, 0); T.T.set(0, 0, 0);
+    // steering: front and rear axles turn in opposition, 3.1 m turning circle at a crawl
+    const lim = Math.min(1, 1.15 / (1 + as * as * .135)), tgt = this.in.steer * lim; this.steer += Math.max(-dt * 2.6, Math.min(dt * 2.6, tgt - this.steer));
+    const k = this.steer * .80; this.drive += (this.in.throttle - this.drive) * Math.min(1, dt * 7);
+    let used = 0;
+    for (const h of this.wheels) {
+      const inner = Math.sign(k) === h.sx, t = Math.abs(k) > 1e-3 ? Math.atan(WB / Math.max(.4, WB / Math.tan(Math.abs(k) * .92) + (inner ? -TR : TR))) * Math.sign(k) : 0; h.a = -h.sz * t; // + = right
+      const hub = T.wh.set(h.base.x, h.base.y, h.base.z).applyQuaternion(q), hb = T.c.copy(hub);
+      const ca = Math.cos(h.a), sa = Math.sin(h.a), wf = T.fw.copy(fwd).multiplyScalar(ca).addScaledVector(T.r, sa), ax = T.ax.copy(T.r).multiplyScalar(ca).addScaledVector(fwd, -sa);
+      // roll the rim over the ground profile and keep the contact that lifts the wheel most
+      let best = -1e9, bt = 0; for (let i = -5; i <= 5; i++) { const th = i * .235, sn = Math.sin(th) * R, cs = Math.cos(th) * R, x = p.x + hub.x + wf.x * sn - up.x * cs, y = p.y + hub.y + wf.y * sn - up.y * cs, z = p.z + hub.z + wf.z * sn - up.z * cs; const pen = g.height(x, z) - y; if (pen > best) { best = pen; bt = th; } }
+      const sink = Math.min(.03, .012 + h.load * 3e-5), comp = best / Math.max(.4, up.y) - sink, old = h.s; h.s = Math.max(-.12, Math.min(.30, comp)); h.sv = (h.s - old) / dt; h.touch = comp > -.12;
+      if (!h.touch) { h.load = 0; h.slip = 0; const tq = this.drive * mode.force * R * (Math.abs(h.om * R) < mode.vmax ? 1 : 0); h.om += (tq / 2.2 - h.om * (this.in.brake ? 6 : .15)) * dt; h.th += h.om * dt; continue; }
+      const sn = Math.sin(bt) * R, cs = Math.cos(bt) * R; h.c.copy(p).add(hub).addScaledVector(wf, sn).addScaledVector(up, -cs);
+      g.normal(h.c.x, h.c.z, h.n, .16); if (Math.abs(bt) > .3) { T.a.copy(wf).multiplyScalar(-Math.sin(bt)).addScaledVector(up, Math.cos(bt)); h.n.lerp(T.a, .6).normalize(); }
+      const x = h.s + .05, stop = Math.max(0, h.s - .055); let N = 5600 * x + 34000 * stop + Math.max(-900, Math.min(2600, h.sv * (h.sv > 0 ? 720 : 900))) + (stop > 0 ? Math.max(0, h.sv) * 1500 : 0); N = Math.max(0, Math.min(9000, N)); h.load += (N - h.load) * .25; if (h.sv > .6) this.bump = Math.max(this.bump, Math.min(1, h.sv * N / 5000));
+      const arm = T.a.copy(h.c).sub(p), pv = T.b.copy(w).cross(arm).add(v);
+      const tf = wf.addScaledVector(h.n, -wf.dot(h.n)).normalize(), tl = ax.addScaledVector(h.n, -ax.dot(h.n)).addScaledVector(tf, -ax.dot(tf)).normalize();
+      const vl = pv.dot(tf), vs = pv.dot(tl), mu = .78, surf = h.om * R;
+      // drive: constant force up to the power limit, governed at the top speed
+      const fMax = Math.min(mode.force, mode.power / 4 / Math.max(.3, Math.abs(surf))), over = Math.sign(this.drive) * surf - mode.vmax * (this.drive < 0 ? .4 : 1); let tq = this.drive * fMax * R * Math.max(0, Math.min(1, -over * 1.6)); used += Math.abs(tq * h.om);
+      const den = Math.max(Math.abs(vl), 1.1), sx = (surf - vl) / den, sy = -vs / Math.max(Math.abs(vl), .9), sl = Math.hypot(sx, sy * .85), pk = sl > 1e-5 ? mu * N * Math.tanh(sl * 5.2) / sl : 0; const Fx = pk * sx, Fy = pk * sy * .85;
+      const brk = this.in.brake * 420 + (Math.abs(this.drive) < .03 ? 26 : 0) + 7 + N * .018; // brakes, motor drag, soil compaction
+      h.om += (tq - Fx * R) / 2.2 * dt; const db = brk * R / 2.2 * dt; h.om = Math.abs(h.om) < db ? 0 : h.om - Math.sign(h.om) * db;
+      h.th += h.om * dt; h.slip = surf - vl; h.vs.copy(pv);
+      const Fv = T.c.copy(h.n).multiplyScalar(N).addScaledVector(tf, Fx).addScaledVector(tl, Fy); T.F.add(Fv); T.T.add(arm.cross(Fv));
+    }
+    this.power = used;
+    for (const c of this.hull) {                                                                     // belly, helmets and antenna can touch down too
+      const r = T.a.copy(c).applyQuaternion(q), x = p.x + r.x, y = p.y + r.y, z = p.z + r.z, d = g.height(x, z) - y; if (d <= 0) continue;
+      const n = g.normal(x, z, T.b, .2), pv = T.c.copy(w).cross(r).add(v), vn = pv.dot(n), N = Math.max(0, Math.min(14000, 22000 * d - 900 * vn)); if (vn < -.7) this.bump = 1;
+      const vt = pv.addScaledVector(n, -vn), s = vt.length(), F = T.wh.copy(n).multiplyScalar(N); if (s > 1e-3) F.addScaledVector(vt, -Math.min(.7 * N, s * 500) / s); T.F.add(F); T.T.add(r.cross(F));
+    }
+    v.addScaledVector(T.F, dt / M); T.iq.copy(q).invert(); const tb = T.T.applyQuaternion(T.iq), wb = T.a.copy(w).applyQuaternion(T.iq);
+    const Lx = I.x * wb.x, Ly = I.y * wb.y, Lz = I.z * wb.z; wb.x += (tb.x - (wb.y * Lz - wb.z * Ly)) / I.x * dt; wb.y += (tb.y - (wb.z * Lx - wb.x * Lz)) / I.y * dt; wb.z += (tb.z - (wb.x * Ly - wb.y * Lx)) / I.z * dt; wb.multiplyScalar(1 - .06 * dt);
+    if (as < .06 && Math.abs(this.drive) < .03) { v.multiplyScalar(1 - 5 * dt); wb.multiplyScalar(1 - 5 * dt); }
+    w.copy(wb).applyQuaternion(q); p.addScaledVector(v, dt); const a = w.length() * dt; if (a > 1e-9) q.premultiply(T.dq.setFromAxisAngle(T.b.copy(w).normalize(), a)).normalize(); this.odo += as * dt;
+  }
+  attach(gltf) {
+    const o = this.obj = new THREE.Group(), body = this.body = gltf.scene; body.position.y = -COM; o.add(body); const f = n => body.getObjectByName(n);
+    for (const h of this.wheels) { h.kn = f('steer_' + h.id); h.arm = f('arm_' + h.id); h.wh = f('wheel_' + h.id); h.ky = h.kn.position.y; h.wq = h.wh.quaternion.clone(); }
+    this.dish = f('dish'); this.tv = f('tvcam'); this.crewL = f('crew_L'); this.crewR = f('crew_R'); return o;
+  }
+  sync(earth) {
+    this.obj.position.copy(this.p); this.obj.quaternion.copy(this.q); const rx = this._rx ??= new THREE.Quaternion(), X = this._X ??= new THREE.Vector3(1, 0, 0);
+    for (const h of this.wheels) { const s = Math.min(.16, h.s); h.vis = (h.vis ?? 0) + (s - (h.vis ?? 0)) * .5; h.kn.position.y = h.ky + h.vis; h.kn.rotation.y = -h.a; h.arm.rotation.z = h.sx * Math.atan(h.vis / .32); h.wh.quaternion.copy(h.wq).multiply(rx.setFromAxisAngle(X, -h.sx * h.th)); }
+    const d = this._d ??= V(); d.copy(earth).applyQuaternion(this._iq ??= new THREE.Quaternion()).copy(earth); this._iq.copy(this.q).invert(); d.applyQuaternion(this._iq); this.dish.quaternion.setFromUnitVectors(this._Y ??= new THREE.Vector3(0, 1, 0), d);
+  }
+}
