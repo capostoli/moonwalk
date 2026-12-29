@@ -36,7 +36,7 @@ export class Rocks {
     for (let i = 0; i < n; i++) {
       const x = (ix + r()) * S, z = (iz + r()) * S, q = Math.min(C.rmax, C.rmin * Math.pow(1 - r() * .999, -1 / C.pow)), ty = Math.floor(r() * 8), yaw = r() * 6.283, tilt = (r() - .5) * .9, sq = .6 + r() * .4, bury = r();
       if (this.keep.some(([a, b, d]) => (x - a) ** 2 + (z - b) ** 2 < (d + q) ** 2)) continue;
-      L.push({ x, z, r: q, ty, yaw, tilt, sq, y: t.height(x, z) + q * sq * (.45 - .5 * bury) });
+      L.push({ x, z, r: q, ty, yaw, tilt, sq, y: t.height(x, z) + q * sq * (.28 - .5 * bury) });
     }
     return L;
   }

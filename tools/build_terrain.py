@@ -31,6 +31,31 @@ def fill(a, sig=None):
     m = np.isnan(a)
     if not m.any(): return a
     i = ndi.distance_transform_edt(m, return_distances=False, return_indices=True); return a[tuple(i)]
+def destripe(z, tall, grow, thr=2.0):
+    """SLDEM keeps laser-altimeter ground tracks as rough, dead straight north-south lines. Find columns that stay rough and bridge them from clean ground on both sides."""
+    c = np.abs(z[:, 2:]-2*z[:, 1:-1]+z[:, :-2]); c = np.pad(c, ((0, 0), (1, 1)), mode='edge')
+    a = ndi.uniform_filter1d(np.minimum(c, 3), tall, axis=0); bg = ndi.median_filter(a[::4], (3, 41)).repeat(4, 0)[:len(a)]
+    m = ndi.binary_dilation(a > thr*bg+.10, np.ones((tall//2, grow)))
+    x = np.arange(z.shape[1]); s = ndi.median_filter(z, (1, 3)); out = z.copy()
+    for j in range(len(z)):
+        b = m[j]
+        if b.any() and not b.all(): out[j, b] = np.interp(x[b], x[~b], s[j, ~b])
+    w = ndi.gaussian_filter(m.astype('f4'), (4, 1.5)); sm = ndi.gaussian_filter(out, (2.5, 1)); return np.where(m, sm*w+out*(1-w), out).astype('f4')
+def heal(z, knots, half=40, reach=60):
+    """Close the thin crease where two stereo strips were joined: trace it, measure the step across it, spread that step out and bridge the gap."""
+    n = len(z); rows = np.arange(n); guide = np.interp(rows, *zip(*knots)).round().astype(int); cols = guide[:, None]+np.arange(-half, half+1); R = rows[:, None]
+    c = np.abs(z[R, cols+1]-2*z[R, cols]+z[R, cols-1]); c = ndi.uniform_filter1d(np.minimum(c, .5), 25, axis=0); c = c/(np.median(c, 1, keepdims=True)+.01)
+    cost = -c.astype('f8'); back = np.zeros(cost.shape, int); acc = cost[0].copy()
+    for r in range(1, n):
+        sh = guide[r]-guide[r-1]; prev = np.stack([np.roll(acc, -sh+k)+(.6 if k else 0) for k in (-1, 0, 1)]); b = prev.argmin(0); acc = prev.min(0)+cost[r]; back[r] = b
+    p = np.zeros(n, int); p[-1] = acc.argmin()
+    for r in range(n-1, 0, -1): p[r-1] = np.clip(p[r]+(guide[r]-guide[r-1])-(back[r, p[r]]-1), 0, 2*half)
+    x = np.round(ndi.gaussian_filter1d((p+guide-half).astype('f8'), 6)).astype(int); g = 5
+    L, Q = z[rows, x-g], z[rows, x+g]; sl = ((z[rows, x+g+12]-Q)+(L-z[rows, x-g-12]))/24; st = ndi.gaussian_filter1d(ndi.median_filter(Q-L-sl*2*g, 61), 20)
+    d = np.arange(n)[None]-x[:, None]; out = z-np.where(np.abs(d) < reach*3, np.sign(d)*st[:, None]/2*np.exp(-(d/reach)**2), 0).astype('f4')
+    A, B = out[rows, x-g], out[rows, x+g]; k = np.abs(d) <= g; t = (d+g)/(2*g); br = A[:, None]*(1-t)+B[:, None]*t
+    print('   seam', x[::512], 'step m', np.round(st[::512], 2)); return np.where(k, br, out).astype('f4')
+SEAMS = [[(0,1993),(1280,1986),(2300,1944),(2816,1964),(4095,2030)],[(0,2535),(1792,2504),(2300,2492),(2816,2484),(3400,2430),(4095,2340)]]
 def feather(base, top, px, min_valid=.0):
     """Blend `top` over `base`, matching the smooth vertical offset between them."""
     m = ~np.isnan(top); m = ndi.binary_erosion(m, iterations=3)
@@ -96,6 +121,7 @@ SC = .5
 g2 = fill(warp('SLDEM2015_512_00N_30N_000_045.JP2', L2, nodata=-32768))*SC
 g1 = fill(warp('SLDEM2015_512_00N_30N_000_045.JP2', L1, how=Resampling.cubic, nodata=-32768))*SC
 g0 = fill(warp('SLDEM2015_512_00N_30N_000_045.JP2', L0, how=Resampling.cubic_spline, nodata=-32768))*SC
+g2 = destripe(g2, 9, 3); g1 = destripe(g1, 41, 5)
 print('NAC 5 m'); n1 = warp('NAC_DTM_APOLLO15_2.TIF', L1); n1 = np.where(np.isnan(n1), np.nan, ndi.gaussian_filter(ndi.median_filter(fill(n1), (1, 5)), .6)); n0b = warp('NAC_DTM_APOLLO15_2.TIF', L0, how=Resampling.cubic_spline)
 print('   heights', np.nanmedian(n1), np.median(g1)); h1, _ = feather(g1, n1, 60)
 print('NAC 2 m'); n0a = warp('NAC_DTM_APOLLO15.TIF', L0, how=Resampling.bilinear)
@@ -104,6 +130,7 @@ f = fill(n0a); fm = ndi.median_filter(f, 3); fs = ndi.gaussian_filter(fm, 1.25)
 rough = ndi.gaussian_filter(np.abs(fm-ndi.gaussian_filter(fm, 4)), 3); w = np.clip((rough-.12)/.35, 0, 1)
 n0a = np.where(np.isnan(n0a), np.nan, fs*(1-w)+fm*w)
 b0, _ = feather(g0, n0b, 200); h0, a0 = feather(b0, n0a, 160)
+for k in SEAMS: h0 = heal(h0, k)
 ds = h0.reshape(512, 8, 512, 8).mean((1, 3)); k = (2048-512)//2; print('L0-L1 seam', np.median(ds-h1[k:k+512, k:k+512]))
 corr = ndi.gaussian_filter(np.pad(ds-h1[k:k+512, k:k+512], k, mode='edge'), 6); h1 = h1+0
 sub = h1[k:k+512, k:k+512]; e = np.minimum.outer(np.minimum(np.arange(512), np.arange(512)[::-1]), np.full(512, 999)); e = np.minimum(e, e.T); t = np.clip(e/24, 0, 1)

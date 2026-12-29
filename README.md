@@ -45,7 +45,7 @@ Three ways to play:
 
 ## What is real
 
-- **Terrain.** 2 m elevation around the landing site and 5 m beyond it (LROC NAC stereo), then SLDEM2015 out to 82 km. The mountains on the horizon are the Apennines, in the right places at the right heights, and they drop away with the Moon's curvature.
+- **Terrain.** 2 m elevation around the landing site and 5 m beyond it (LROC NAC stereo), then SLDEM2015 out to 82 km. Two joins between stereo strips and the laser-altimeter tracks left in SLDEM are repaired, and small-scale relief below the data's resolution is generated. The mountains on the horizon are the Apennines, in the right places at the right heights, and they drop away with the Moon's curvature.
 - **Surface tone.** 0.5 m and 1.2 m LROC orthophotos, with the original sunlight divided out so the game can light the ground itself.
 - **Light.** Hapke reflectance, the model planetary scientists fit to lunar photometry. It gives the bright halo opposite the sun and the lack of darkening toward the horizon that make Moon photographs look the way they do. The sun is half a degree wide, the sky is black and shadows are filled only by light bounced off the ground.
 - **Reflections.** The gold visors and foil mirror the actual surroundings, re-rendered as you drive.
