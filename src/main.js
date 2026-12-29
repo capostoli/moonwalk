@@ -109,7 +109,7 @@ const tmp = new V3(), tv = new V3(), nn = new V3();
 function throwDust(dt) {
   const f = new V3(0, 0, -1).applyQuaternion(rover.q), r = new V3(1, 0, 0).applyQuaternion(rover.q);
   for (const w of rover.wheels) {
-    tracks.add(w.id, w.c.x, w.c.z, Math.min(.05, .006 + w.z), Math.min(1, Math.abs(w.slip) / 3), w.touch && w.load > 5); if (!w.touch || w.load < 20) continue;
+    tracks.add(w.id, w.c.x, w.c.z, Math.min(.05, .006 + w.z), Math.min(1, Math.abs(w.slip) / 3), w.touch && w.load > 5); if (!w.touch || w.load < 20) continue; rocks.press(w.c.x, w.c.z, w.load, r.x * Math.cos(w.a) - f.x * Math.sin(w.a), r.z * Math.cos(w.a) - f.z * Math.sin(w.a), dt);
     const rim = Math.abs(w.om * .409), sl = Math.abs(w.slip), rate = Math.min(16000, rim * rim * 620 + sl * 6000 + rim * 1100) * Math.min(1.4, w.load / 280); w.acc = (w.acc ?? 0) + rate * dt; const dir = Math.sign(w.om) || 1, cs = Math.cos(w.a), sn = Math.sin(w.a);
     const g1 = Math.sin(w.th * 9.7 + w.sx) * .5 + Math.sin(w.th * 23.3) * .3; while (w.acc > 1) { w.acc--; const fan = Math.random(), th = .06 + fan * Math.sqrt(fan) * 1.12, sp = Math.min(6, rim) * (.28 + .78 * Math.min(1, Math.max(0, .5 + .5 * g1 + (Math.random() - .5) * .75))), o = (Math.random() - .5) * .23;
       tv.copy(f).multiplyScalar(cs).addScaledVector(r, sn); tmp.copy(w.c).addScaledVector(tv, -dir * .08).addScaledVector(r, o); tmp.y += .01;

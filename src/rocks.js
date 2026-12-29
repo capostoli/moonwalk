@@ -58,6 +58,17 @@ export class Rocks {
       this.changed = true;
     });
   }
+  /** A loaded wheel rolls over loose stones: each sinks until the soil under it carries the load, and a glancing hit squeezes it aside. */
+  press(x, z, N, ax, az, dt) {
+    for (let k = 0; k < 2; k++) { const S = CLASSES[k].cell, ix = Math.floor(x / S), iz = Math.floor(z / S); let hit = false;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of this.cells[k].get((ix + i) * 65536 + iz + j) ?? []) {
+        const dx = o.x - x, dz = o.z - z, reach = o.r * .8 + .115; if (dx * dx + dz * dz > reach * reach) continue;
+        const side = dx * ax + dz * az, cover = Math.min(1, Math.max(0, (reach - Math.abs(side)) / Math.min(o.r * 1.6, .23))), to = Math.min(o.r * o.sq * 1.1, N * cover / (820000 * Math.PI * o.r * o.r * .7)), dy = (to - (o.p ??= 0)) * Math.min(1, dt * 25);
+        if (dy > 1e-4) { o.p += dy; o.y -= dy; hit = true; } if (cover < .6 && o.r < .14) { const s = Math.sign(side) * dt * .25 * N / 280 * Math.min(1, .05 / o.r); o.x += ax * s; o.z += az * s; hit = true; }
+      }
+      if (hit) this.at[k] = null;
+    }
+  }
   /** Ground height including rocks big enough to matter to a wheel. */
   height(x, z) {
     let h = this.t.soft(x, z);
