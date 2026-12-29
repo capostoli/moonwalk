@@ -147,7 +147,7 @@ function meter(dt) {
   for (const a of [-.45, 0, .45]) for (const q of [0, .12, .35]) { const p = Math.max(-1.45, Math.min(-.05, pit + .1 - q)), c = Math.cos(p), x = -Math.sin(yaw + a) * c, y = -Math.sin(p), z = Math.cos(yaw + a) * c; sum += Math.log(hapke(Math.max(.03, s.y), y, x * s.x + y * s.y + z * s.z)); n++; }
   const L = Math.exp(sum / n) * E0, lit = terrain.sunlit(cam.position.x, cam.position.z), t = Math.log(.25 / Math.pow(L, .88) / Math.pow(.42, .12) / (.45 + .55 * lit)); S.meter = S.meter ? S.meter + (t - S.meter) * (1 - Math.exp(-dt * 2.2)) : t; S.exposure = Math.exp(S.meter);
 }
-let last = 0, acc = 0, slow = 0; const DT = 1 / 240;
+let last = 0; const DT = 1 / 240;
 let ema = 0, warm = 0;
 function adapt(ms) { // drop resolution before frame rate if the GPU cannot keep up
   if (document.hidden || ms > 200 || S.state !== 'play') { warm = 0; return; } ema += (ms - ema) * .04; if (++warm < 150) return; const s = S.scale ?? 1;
@@ -155,7 +155,8 @@ function adapt(ms) { // drop resolution before frame rate if the GPU cannot keep
 }
 function frame(now) { adapt(now - last); const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; tick(dt); }
 function sim(dt) {
-  S.time += dt; input(dt); race.update(dt); acc += dt; rover.bump *= Math.exp(-dt * 9); while (acc >= DT) { rover.step(DT); acc -= DT; } bumpInto(0, 0, 4.4); const [ax, az] = local(26.13406, 3.62991); bumpInto(ax, az, 1.6); throwDust(dt); S.battery = Math.max(0, S.battery - (rover.power / .7 + 40) * dt / 3.1e7);
+  S.time += dt; input(dt); race.update(dt); rover.bump *= Math.exp(-dt * 9); const n = Math.max(1, Math.ceil(dt / DT - .01)); for (let i = 0; i < n; i++) rover.step(dt / n); // whole steps every frame, so motion is even at any refresh rate
+  bumpInto(0, 0, 4.4); const [ax, az] = local(26.13406, 3.62991); bumpInto(ax, az, 1.6); throwDust(dt); S.battery = Math.max(0, S.battery - (rover.power / .7 + 40) * dt / 3.1e7);
 }
 function tick(dt) {
   padButtons();

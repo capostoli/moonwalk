@@ -4,7 +4,7 @@ export function pilot(g, x, z, sec, stop = 25) {
   for (; i < n; i++) {
     const dx = x - r.p.x, dz = z - r.p.z, d = Math.hypot(dx, dz); if (d < stop) break; const e = ((Math.atan2(dx, -dz) * 180 / Math.PI - r.heading + 540) % 360) - 180;
     g.auto = { t: Math.abs(e) > 50 && r.speed > 4 ? 0 : 1, s: Math.max(-1, Math.min(1, e / 25)), b: 0 }; g.sim(1 / 60);
-    log.max = Math.max(log.max, r.speed * 3.6); if (r.wheels.every(w => !w.touch)) log.air++; log.bump = Math.max(log.bump, r.bump); if (r.up.y < .3) { log.tips++; log.at ??= [r.p.x, r.p.z]; r.place(r.p.x, r.p.z, -r.heading * Math.PI / 180); }
+    log.max = Math.max(log.max, r.speed * 3.6); if (r.wheels.every(w => !w.touch)) log.air++; log.bump = Math.max(log.bump, r.bump); (log.h ??= []).push([i, r.speed * 3.6, r.up.y, r.wheels.filter(w => w.touch).length, r.in.steer, r.w.length(), r.bump, r.p.x, r.p.z].map(v => +v.toFixed(2))); if (log.h.length > 150) log.h.shift(); if (r.up.y < .3) { log.tips++; (log.at ??= []).push(log.h.filter((_, j) => j % 10 === 0)); log.h = []; r.place(r.p.x, r.p.z, -r.heading * Math.PI / 180); }
   }
   g.auto = { t: 0, s: 0, b: 1 }; for (let k = 0; k < 240; k++) g.sim(1 / 60); g.auto = null; g.tracks.skip(); g.render = R; g.hold = true; return { ...log, sec: i / 60, x: Math.round(r.p.x), z: Math.round(r.p.z), left: Math.round(Math.hypot(x - r.p.x, z - r.p.z)) };
 }
