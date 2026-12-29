@@ -33,17 +33,20 @@ Three ways to play:
 
 ![Side view with Mons Hadley Delta behind](docs/side.jpg)
 
+![Crew with the plain reflected in their visors](docs/visor.jpg)
+
 ## What is real
 
 - **Terrain.** 2 m elevation around the landing site and 5 m beyond it (LROC NAC stereo), then SLDEM2015 out to 82 km. The mountains on the horizon are the Apennines, in the right places at the right heights, and they drop away with the Moon's curvature.
 - **Surface tone.** 0.5 m and 1.2 m LROC orthophotos, with the original sunlight divided out so the game can light the ground itself.
 - **Light.** Hapke reflectance, the model planetary scientists fit to lunar photometry. It gives the bright halo opposite the sun and the lack of darkening toward the horizon that make Moon photographs look the way they do. The sun is half a degree wide, the sky is black and shadows are filled only by light bounced off the ground.
+- **Reflections.** The gold visors and foil mirror the actual surroundings, re-rendered as you drive.
 - **Rover.** Real dimensions, 700 kg loaded, 1.62 m/s² gravity, four motors, steering on both axles. Real mode is held to about 14 km/h.
 - **Dust.** No air, so each grain follows a parabola and nothing hangs in the sky.
 
 ## What is not
 
-Craters under about 10 m, small rocks and soil texture are generated, because no orbital data resolves them. Sport power is about seven times what the LRV had. Station positions are matched to named craters and are approximate. Clouds on Earth are procedural.
+Craters under about 10 m, small rocks and soil texture are generated, because no orbital data resolves them. Sport power is about seven times what the LRV had, and it levels the rover in mid-air: at 40 km/h in a sixth of a g, every bump is a jump. Real power has no such help and does not need it. Station positions are matched to named craters and are approximate. Clouds on Earth are procedural.
 
 ## Rebuilding the assets
 

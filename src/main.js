@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { Terrain } from './terrain.js'; import { Rover, MODES, TUNE } from './rover.js'; import { Rocks } from './rocks.js'; import { SunShadows } from './shadows.js';
+import { Terrain } from './terrain.js'; import { Rover, MODES } from './rover.js'; import { Rocks } from './rocks.js'; import { SunShadows } from './shadows.js';
 import { Tracks } from './tracks.js'; import { Dust } from './dust.js'; import { Sky } from './sky.js'; import { Sound } from './audio.js'; import { solidify } from './solid.js'; import { Hud } from './hud.js'; import { Race } from './race.js'; import { SITES } from './sites.js'; import { pilot, devtools } from './autopilot.js';
 
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), V3 = THREE.Vector3;
@@ -181,4 +181,4 @@ function render() {
   fu.uE.value = S.exposure * 2 ** S.ev; fu.uT.value = S.time + performance.now() * .001 % 1;
   renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam); bloom.threshold = 2.2 / fu.uE.value; bloom.render(renderer, null, rt, 0, false); renderer.setRenderTarget(null); renderer.render(post, pcam);
 }
-Object.assign(S, { tick, sim, pilot: (...a) => pilot(S, ...a), setSun, setMode, start, spawn, SITES, MODES, setPhoto, render, TUNE }); S.beep = () => snd.quindar(.3); addEventListener('pagehide', () => S.save()); devtools(S); boot().catch(e => { console.error(e); $('#stat').textContent = 'Could not load: ' + e.message; });
+Object.assign(S, { tick, sim, pilot: (...a) => pilot(S, ...a), setSun, setMode, start, spawn, SITES, MODES, setPhoto, render }); S.beep = () => snd.quindar(.3); addEventListener('pagehide', () => S.save()); devtools(S); boot().catch(e => { console.error(e); $('#stat').textContent = 'Could not load: ' + e.message; });
