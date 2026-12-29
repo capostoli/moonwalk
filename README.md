@@ -6,7 +6,9 @@ A lunar rover driving game on the real Apollo 15 landing site. The ground under 
 
 ## Play
 
-Needs [Node](https://nodejs.org) 20 or newer and a desktop GPU with about 1 GB of free video memory.
+**[Play it in your browser](https://capostoli.github.io/moonwalk/)** (about a 23 MB download). It needs a desktop GPU with about 1 GB of free video memory.
+
+To run it locally you need [Node](https://nodejs.org) 20 or newer.
 
 ```sh
 npm install
