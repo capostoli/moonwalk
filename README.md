@@ -33,6 +33,8 @@ Three ways to play:
 
 ![Side view with Mons Hadley Delta behind](docs/side.jpg)
 
+![Tread prints in the soil](docs/tracks.jpg)
+
 ![Crew with the plain reflected in their visors](docs/visor.jpg)
 
 ![Parked at the rim of Hadley Rille](docs/rille.jpg)
@@ -44,7 +46,7 @@ Three ways to play:
 - **Light.** Hapke reflectance, the model planetary scientists fit to lunar photometry. It gives the bright halo opposite the sun and the lack of darkening toward the horizon that make Moon photographs look the way they do. The sun is half a degree wide, the sky is black and shadows are filled only by light bounced off the ground.
 - **Reflections.** The gold visors and foil mirror the actual surroundings, re-rendered as you drive.
 - **Rover.** Real dimensions, 700 kg loaded, 1.62 m/s² gravity, four motors, steering on both axles.
-- **Wheels on soil.** Bekker sinkage and Janosi-Hanamoto shear, the standard equations for wheels on loose ground, with the usual textbook values for lunar soil. Grip builds with slip, ruts cost energy, spinning wheels dig in and rear wheels roll easier in the packed rut. `npm test` checks the result against the Apollo 15 crew's own report: 10 km/h in about three vehicle lengths, about 13 km/h flat out, and sliding in hard turns above 5 km/h.
+- **Wheels on soil.** Bekker sinkage and Janosi-Hanamoto shear, the standard equations for wheels on loose ground, with the usual textbook values for lunar soil. Grip builds with slip, ruts cost energy, the woven-wire tyres flatten under load, spinning wheels dig in and rear wheels roll easier in the packed rut. `npm test` checks the result against the Apollo 15 crew's own report: 10 km/h in about three vehicle lengths, about 13 km/h flat out, and sliding in hard turns above 5 km/h.
 - **Dust.** No air, so each grain follows a parabola and nothing hangs in the sky.
 
 ## What is not

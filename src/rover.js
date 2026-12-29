@@ -34,7 +34,7 @@ export class Rover {
       const ca = Math.cos(h.a), sa = Math.sin(h.a), wf = T.fw.copy(fwd).multiplyScalar(ca).addScaledVector(T.r, sa), ax = T.ax.copy(T.r).multiplyScalar(ca).addScaledVector(fwd, -sa);
       // roll the rim over the ground profile and keep the contact that lifts the wheel most
       let best = -1e9, bt = 0; for (let i = -5; i <= 5; i++) { const th = i * .235, sn = Math.sin(th) * R, cs = Math.cos(th) * R, x = p.x + hub.x + wf.x * sn - up.x * cs, y = p.y + hub.y + wf.y * sn - up.y * cs, z = p.z + hub.z + wf.z * sn - up.z * cs; const pen = g.height(x, z) - y; if (pen > best) { best = pen; bt = th; } }
-      const sink = h.z = Math.min(.06, sinkage(h.load)) + (h.dig ??= 0), comp = best / Math.max(.4, up.y) - sink, old = h.s; h.s = Math.max(-.12, Math.min(.30, comp)); h.sv = (h.s - old) / dt; h.touch = comp > -.12;
+      const sink = h.z = Math.min(.06, sinkage(h.load)) + (h.dig ??= 0), comp = best / Math.max(.4, up.y) - sink - (h.flex = (h.flex ?? 0) + (Math.min(.07, h.load * 1.25e-4) - (h.flex ?? 0)) * Math.min(1, dt * 14)), old = h.s; h.s = Math.max(-.12, Math.min(.30, comp)); h.sv = (h.s - old) / dt; h.touch = comp > -.12;
       if (!h.touch) { h.load = 0; h.slip = 0; const tq = this.drive * mode.force * R * (Math.abs(h.om * R) < mode.vmax ? 1 : 0); h.om += (tq / 2.2 - h.om * (this.in.brake ? 6 : .15)) * dt; h.th += h.om * dt; continue; }
       const sn = Math.sin(bt) * R, cs = Math.cos(bt) * R; h.c.copy(p).add(hub).addScaledVector(wf, sn).addScaledVector(up, -cs);
       g.normal(h.c.x, h.c.z, h.n, .16); if (Math.abs(bt) > .3) { T.a.copy(wf).multiplyScalar(-Math.sin(bt)).addScaledVector(up, Math.cos(bt)); h.n.lerp(T.a, .6).normalize(); }
@@ -80,6 +80,7 @@ export class Rover {
       const px = i ? .40 : -.40; s.e.set(c.x.z * .95, 0, -c.x.x * .95); o.rotation.copy(s.e); s.o.set(px, .88, .1); o.position.copy(s.o).sub(s.o.applyEuler(s.e)); o.position.y += Math.max(-.012, Math.min(.05, c.x.y * .3)); });
   }
   sync(earth) {
+    if (this.wu) this.wheels.forEach((h, i) => { const f = h.fx = (h.fx ?? 0) + ((h.touch ? h.flex ?? 0 : 0) - (h.fx ?? 0)) * .4; this.wu[i].set(h.c.x, h.c.y, h.c.z, f); this.wn[i].copy(h.n); });
     this.obj.position.copy(this.p); this.obj.quaternion.copy(this.q); const rx = this._rx ??= new THREE.Quaternion(), X = this._X ??= new THREE.Vector3(1, 0, 0);
     for (const h of this.wheels) { const s = Math.min(.16, h.s); h.vis = (h.vis ?? 0) + (s - (h.vis ?? 0)) * .5; h.kn.position.y = h.ky + h.vis; h.kn.rotation.y = -h.a; h.arm.rotation.z = h.sx * Math.atan(h.vis / .32); h.wh.quaternion.copy(h.wq).multiply(rx.setFromAxisAngle(X, -h.sx * h.th)); }
     const d = this._d ??= V(); d.copy(earth).applyQuaternion(this._iq ??= new THREE.Quaternion()).copy(earth); this._iq.copy(this.q).invert(); d.applyQuaternion(this._iq); this.dish.quaternion.setFromUnitVectors(this._Y ??= new THREE.Vector3(0, 1, 0), d);

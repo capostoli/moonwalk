@@ -5,9 +5,13 @@ export function solid(m, terrain, dust = .5) {
   if (m.userData.solid) return; m.userData.solid = true; m.envMapIntensity = 1;
   m.onBeforeCompile = s => {
     const u = terrain.uniforms; for (const k of ['tH0', 'tH1', 'tH2', 'tDA', 'tDB', 'uL0', 'uL1', 'uL2', 'uRotA', 'uRotB', 'tS0', 'tS1', 'tS2', 'uSun', 'uSunE', 'uAmb', 'tSM0', 'tSM1', 'uSMat0', 'uSMat1', 'uSMi', 'uCam']) s.uniforms[k] = u[k];
-    s.uniforms.uDust = { value: dust }; m.userData.u = s.uniforms;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP, vWN, vOP; uniform vec3 uCam;')
-      .replace('#include <project_vertex>', `vec4 wq=modelMatrix*vec4(transformed,1.); vWP=wq.xyz; vWN=mat3(modelMatrix)*objectNormal; vOP=position; vec2 dq=wq.xz-uCam.xz; wq.y-=dot(dq,dq)/3474800.; vec4 mvPosition=viewMatrix*wq; gl_Position=projectionMatrix*mvPosition;`);
+    s.uniforms.uDust = { value: dust }; if (m.defines?.FLEX) { s.uniforms.uWh = { value: m.userData.wh }; s.uniforms.uWn = { value: m.userData.wn }; } m.userData.u = s.uniforms;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP, vWN, vOP; uniform vec3 uCam;\n#ifdef FLEX\nuniform vec4 uWh[4]; uniform vec3 uWn[4];\n#endif')
+      .replace('#include <project_vertex>', `vec4 wq=modelMatrix*vec4(transformed,1.); 
+#ifdef FLEX
+        for(int i=0;i<4;i++){ vec3 q=wq.xyz-uWh[i].xyz; float h=dot(q,uWn[i]), f=uWh[i].w; if(f>.0005 && dot(q,q)<.16 && h<f*2.2){ float g=(h+f*2.2)*.5; g=max(h,mix(f,g,smoothstep(0.,f*2.2,h))); wq.xyz+=uWn[i]*(g-h); } } // woven wire flattens where it meets the soil
+#endif
+        vWP=wq.xyz; vWN=mat3(modelMatrix)*objectNormal; vOP=position; vec2 dq=wq.xz-uCam.xz; wq.y-=dot(dq,dq)/3474800.; vec4 mvPosition=viewMatrix*wq; gl_Position=projectionMatrix*mvPosition;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DShadow;\nvarying vec3 vWP, vWN, vOP; uniform float uDust;\n' + HEIGHT + LIGHT.replace(/uniform highp/g, 'uniform highp') + `
       float hh3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
       float nn3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(hh3(i),hh3(i+vec3(1,0,0)),f.x),mix(hh3(i+vec3(0,1,0)),hh3(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh3(i+vec3(0,0,1)),hh3(i+vec3(1,0,1)),f.x),mix(hh3(i+vec3(0,1,1)),hh3(i+1.),f.x),f.y),f.z); }`)
@@ -19,6 +23,6 @@ export function solid(m, terrain, dust = .5) {
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
         { float sS=macroShadow(vWP.xz); if(sS>0.) sS*=objShadow(vWP,normalize(vWN)*(gl_FrontFacing?1.:-1.)); reflectedLight.directDiffuse*=sS; reflectedLight.directSpecular*=sS; }`);
   };
-  m.customProgramCacheKey = () => 'solid';
+  m.customProgramCacheKey = () => 'solid' + (m.defines?.FLEX ?? '');
 }
 export const solidify = (root, terrain, dust = {}) => root.traverse(o => { if (o.isMesh) { o.layers.enable(1); for (const m of [].concat(o.material)) solid(m, terrain, dust[m.name] ?? dust.default ?? .5); } });
