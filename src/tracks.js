@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-/** Wheel ruts painted into two wrap-around textures that follow the rover (64 m fine, 1 km coarse). */
+/** Wheel ruts painted into two wrap-around textures that follow the rover (48 m fine, 1 km coarse). */
 export class Tracks {
   constructor(renderer, uniforms) {
-    this.r = renderer; this.L = [{ T: 64, n: 2048, key: 0 }, { T: 1024, n: 4096, key: 1 }];
+    this.r = renderer; this.L = [{ T: 48, n: 4096, key: 0 }, { T: 1024, n: 4096, key: 1 }];
     for (const l of this.L) {
       l.rt = new THREE.WebGLRenderTarget(l.n, l.n, { type: THREE.HalfFloatType, format: THREE.RGFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: l.key ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, generateMipmaps: false, depthBuffer: false });
       uniforms['tT' + l.key].value = l.rt.texture; l.u = uniforms['uT' + l.key].value; l.u.set(1e6, 1e6, 1 / l.T, 1 / l.n); l.block = l.T / 32; l.c = null;
@@ -17,9 +17,11 @@ export class Tracks {
         void main(){ float x=abs(v.x)*.20, e=x-.115;
           if(uCo>.5){ o=vec4(0.,1.,0.,smoothstep(.5,.0,abs(v.x))*.75); return; }
           float fl=smoothstep(.012,-.012,e), berm=exp(-pow((e-.022)/.020,2.));
-          float ch=fract(v.y/.092+x*3.4), tread=smoothstep(.0,.14,ch)*smoothstep(.62,.45,ch)*fl*smoothstep(.0,.02,.105-x);   // chevron grousers
-          float n=fract(sin(dot(floor(vec2(v.x*9.,v.y*40.)),vec2(12.9,78.2)))*43758.5)-.5;
-          float h=v.z*(-fl+.55*berm+.42*tread*(1.-v.w)+n*.10*(fl+berm)+v.w*.25*n);
+          float ch=fract(v.y/.105+x*4.2), tread=smoothstep(.0,.10,ch)*smoothstep(.60,.48,ch)*fl*smoothstep(.0,.015,.108-x);   // titanium chevrons press in, soil squeezes up between them
+          vec2 np=vec2(v.x*7.,v.y*28.), ni=floor(np), nf=fract(np); nf=nf*nf*(3.-2.*nf);
+          #define H2(q) fract(sin(dot(q,vec2(12.9,78.2)))*43758.5)
+          float n=mix(mix(H2(ni),H2(ni+vec2(1,0)),nf.x),mix(H2(ni+vec2(0,1)),H2(ni+1.),nf.x),nf.y)-.5;
+          float h=v.z*(-fl+berm*(.75+1.1*n+.7*v.w)+.55*tread*(1.-.85*v.w)+n*.22*fl+v.w*.7*n*fl);
           o=vec4(h,fl*(.75+.25*tread)+berm*.35,0.,max(fl,smoothstep(.0,.35,berm))); }` });
     this.mesh = new THREE.Mesh(g, this.m); this.mesh.frustumCulled = false; this.cam = new THREE.OrthographicCamera(); this.q = []; this.last = {};
   }
@@ -28,7 +30,7 @@ export class Tracks {
   add(id, x, z, depth, slip, touching) {
     const l = this.last[id]; if (!touching) { this.last[id] = null; return; }
     if (!l) { this.last[id] = { x, z, s: 0, nx: null }; return; }
-    const dx = x - l.x, dz = z - l.z, d = Math.hypot(dx, dz); if (d < .05) return; if (d > 3) { this.last[id] = null; return; }
+    const dx = x - l.x, dz = z - l.z, d = Math.hypot(dx, dz); if (d < .03) return; if (d > 3) { this.last[id] = null; return; }
     const nx = -dz / d, nz = dx / d, n = { x, z, s: (l.s + d) % 92, nx, nz };
     this.q.push([l.x, l.z, l.nx ?? nx, l.nz ?? nz, l.s, x, z, nx, nz, l.s + d, depth, slip]); this.last[id] = n;
   }

@@ -110,11 +110,11 @@ function throwDust(dt) {
   const f = new V3(0, 0, -1).applyQuaternion(rover.q), r = new V3(1, 0, 0).applyQuaternion(rover.q);
   for (const w of rover.wheels) {
     tracks.add(w.id, w.c.x, w.c.z, Math.min(.05, .006 + w.z), Math.min(1, Math.abs(w.slip) / 3), w.touch && w.load > 5); if (!w.touch || w.load < 20) continue;
-    const rim = Math.abs(w.om * .409), sl = Math.abs(w.slip), rate = Math.min(9000, rim * rim * 130 + sl * 1500 + rim * 200) * Math.min(1.4, w.load / 280); w.acc = (w.acc ?? 0) + rate * dt; const dir = Math.sign(w.om) || 1, cs = Math.cos(w.a), sn = Math.sin(w.a);
-    while (w.acc > 1) { w.acc--; const fan = Math.random(), th = .06 + fan * fan * .72, sp = Math.min(6, rim) * (.25 + .60 * Math.random()), o = (Math.random() - .5) * .23;
+    const rim = Math.abs(w.om * .409), sl = Math.abs(w.slip), rate = Math.min(16000, rim * rim * 620 + sl * 6000 + rim * 1100) * Math.min(1.4, w.load / 280); w.acc = (w.acc ?? 0) + rate * dt; const dir = Math.sign(w.om) || 1, cs = Math.cos(w.a), sn = Math.sin(w.a);
+    const g1 = Math.sin(w.th * 9.7 + w.sx) * .5 + Math.sin(w.th * 23.3) * .3; while (w.acc > 1) { w.acc--; const fan = Math.random(), th = .06 + fan * Math.sqrt(fan) * 1.12, sp = Math.min(6, rim) * (.28 + .78 * Math.min(1, Math.max(0, .5 + .5 * g1 + (Math.random() - .5) * .75))), o = (Math.random() - .5) * .23;
       tv.copy(f).multiplyScalar(cs).addScaledVector(r, sn); tmp.copy(w.c).addScaledVector(tv, -dir * .08).addScaledVector(r, o); tmp.y += .01;
       // leaves the rim tangentially: backward relative to the hub, carried forward with the rover
-      const vx = rover.v.x - tv.x * dir * sp * Math.cos(th), vz = rover.v.z - tv.z * dir * sp * Math.cos(th), vy = sp * Math.sin(th) * .82 + Math.random() * .12, sc = .10 + rim * .055;
+      const vx = rover.v.x - tv.x * dir * sp * Math.cos(th), vz = rover.v.z - tv.z * dir * sp * Math.cos(th), vy = sp * Math.sin(th) + Math.random() * .12, sc = .10 + rim * .055;
       const v = nn.set(vx + r.x * (o * 1.6 + (Math.random() - .5) * sc) * (1 + sl * .3), vy, vz + r.z * (o * 1.6 + (Math.random() - .5) * sc) * (1 + sl * .3)); let life = 2 * vy / 1.62 + .06; const gx = tmp.x + v.x * life, gz = tmp.z + v.z * life, dh = terrain.macro(gx, gz) - terrain.macro(tmp.x, tmp.z); life = (vy + Math.sqrt(Math.max(.01, vy * vy - 3.24 * dh))) / 1.62 + .03;
       dust.emit(tmp, v, S.time - Math.random() * dt, life); }
   }
