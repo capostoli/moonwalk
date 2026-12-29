@@ -48,7 +48,7 @@ async function boot() {
   const [, rv, rk, st] = await Promise.all([terrain.load('terrain/', prog), gl.loadAsync('models/rover.glb'), gl.loadAsync('models/rocks.glb'), gl.loadAsync('models/site.glb')]);
   stat.textContent = 'Casting mountain shadows'; await new Promise(r => setTimeout(r, 30));
   pmrem = new THREE.PMREMGenerator(renderer); sky = S.sky = new Sky(scene, terrain.meta.lat0, terrain.meta.lon0);
-  shadows = S.shadows = new SunShadows(renderer, scene, terrain.uniforms); tracks = S.tracks = new Tracks(renderer, terrain.uniforms); dust = S.dust = new Dust(); scene.add(terrain.mesh, dust.mesh);
+  shadows = S.shadows = new SunShadows(renderer, scene, terrain.uniforms); tracks = S.tracks = new Tracks(renderer, terrain.uniforms); dust = S.dust = new Dust(terrain.uniforms); scene.add(terrain.mesh, dust.mesh);
   const geos = [...Array(8)].map((_, k) => [0, 1].map(l => rk.scene.getObjectByName(`rock${k}_${l}`).geometry)); rocks = S.rocks = new Rocks(terrain, geos); scene.add(rocks.group); rocks.keep.push([0, 0, 14]);
   for (const s of SITES) {
     if (s.rille) { let x = -900; while (x > -3500 && terrain.macro(x, 250) > terrain.macro(x + 120, 250) - 26) x -= 10; s.x = x + 95; s.z = 250; }
@@ -78,14 +78,14 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC') { S.view = (S.view + 1) % VIEWS.length; S.orbit.yaw = 0; } if (e.code === 'KeyT') { setSun((S.sun + 1) % SUNS.length); hud.say('Sun: ' + SUNS[S.sun].name, 2); }
   if (e.code === 'KeyG') { setMode(rover.mode === MODES.REAL ? MODES.SPORT : MODES.REAL); hud.say(rover.mode === MODES.REAL ? 'Real LRV power' : 'Sport power', 2); }
   if (e.code === 'KeyR') { rover.place(rover.p.x, rover.p.z, -rover.heading * Math.PI / 180); }
-  if (e.code === 'KeyP') photo(!S.photo); if (e.code === 'Escape') { S.state = 'menu'; $('#menu').hidden = false; $('#hud').classList.add('off'); }
+  if (e.code === 'KeyP') setPhoto(!S.photo); if (e.code === 'Escape') { S.state = 'menu'; $('#menu').hidden = false; $('#hud').classList.add('off'); }
 });
 addEventListener('keyup', e => { S.keys[e.code] = 0; }); addEventListener('blur', () => { S.keys = {}; });
 let drag = 0; const cv = $('#gl'); cv.addEventListener('pointerdown', e => { drag = 1; cv.setPointerCapture(e.pointerId); }); cv.addEventListener('pointerup', () => { drag = 0; S.idle = 0; });
 cv.addEventListener('pointermove', e => { if (!drag) return; S.orbit.yaw -= e.movementX * .005; S.orbit.pitch = Math.max(-.6, Math.min(1.4, S.orbit.pitch + e.movementY * .004)); S.idle = -2; });
 cv.addEventListener('wheel', e => { S.orbit.dist = Math.max(3, Math.min(60, S.orbit.dist * Math.exp(e.deltaY * .001))); }, { passive: true });
 { const g = $('#reseau'); let h = ''; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const x = 10 + i * 20, y = 10 + j * 20, k = i === 2 && j === 2 ? 1.5 : .8; h += `<path d="M${x - k * .6} ${y}H${x + k * .6}M${x} ${y - k}V${y + k}" stroke="#000c" stroke-width="1" vector-effect="non-scaling-stroke"/>`; } g.innerHTML = h; }
-function photo(on) { S.photo = on; $('#hud').classList.toggle('off', on); $('#reseau').style.display = on ? 'block' : 'none'; }
+function setPhoto(on) { S.photo = on; $('#hud').classList.toggle('off', on); $('#reseau').style.display = on ? 'block' : 'none'; }
 function input(dt) {
   const k = S.keys, i = rover.in, pad = navigator.getGamepads?.()[0]; let t = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), b = k.Space ? 1 : 0;
   if (pad) { const a = v => Math.abs(v) < .12 ? 0 : v; t = t || pad.buttons[7].value - pad.buttons[6].value; s = s || a(pad.axes[0]); b = b || +pad.buttons[0].pressed; S.orbit.yaw -= a(pad.axes[2]) * dt * 2.4; S.orbit.pitch += a(pad.axes[3]) * dt * 1.4; }
@@ -99,7 +99,7 @@ function throwDust(dt) {
   const f = new V3(0, 0, -1).applyQuaternion(rover.q), r = new V3(1, 0, 0).applyQuaternion(rover.q);
   for (const w of rover.wheels) {
     tracks.add(w.id, w.c.x, w.c.z, .018 + Math.min(.022, w.load * 3e-5), Math.min(1, Math.abs(w.slip) / 3), w.touch && w.load > 5); if (!w.touch || w.load < 20) continue;
-    const rim = Math.abs(w.om * .409), sl = Math.abs(w.slip), rate = Math.min(2600, rim * rim * 34 + sl * 420 + rim * 60) * Math.min(1.4, w.load / 280); w.acc = (w.acc ?? 0) + rate * dt; const dir = Math.sign(w.om) || 1, cs = Math.cos(w.a), sn = Math.sin(w.a);
+    const rim = Math.abs(w.om * .409), sl = Math.abs(w.slip), rate = Math.min(9000, rim * rim * 130 + sl * 1500 + rim * 200) * Math.min(1.4, w.load / 280); w.acc = (w.acc ?? 0) + rate * dt; const dir = Math.sign(w.om) || 1, cs = Math.cos(w.a), sn = Math.sin(w.a);
     while (w.acc > 1) { w.acc--; const fan = Math.random(), th = .06 + fan * fan * .72, sp = Math.min(6, rim) * (.25 + .60 * Math.random()), o = (Math.random() - .5) * .23;
       tv.copy(f).multiplyScalar(cs).addScaledVector(r, sn); tmp.copy(w.c).addScaledVector(tv, -dir * .08).addScaledVector(r, o); tmp.y += .01;
       // leaves the rim tangentially: backward relative to the hub, carried forward with the rover
@@ -133,7 +133,7 @@ function hapke(m0, m, cg) { const w = .238, b = .27, b2 = b * b, tg = Math.sqrt(
 function meter(dt) {
   const s = sky.sunDir, d = tv; let sum = 0, n = 0; cam.getWorldDirection(d); const yaw = Math.atan2(d.x, -d.z), pit = Math.min(-.06, Math.asin(d.y));
   for (const a of [-.45, 0, .45]) for (const q of [0, .12, .35]) { const p = Math.max(-1.45, Math.min(-.05, pit + .1 - q)), c = Math.cos(p), x = -Math.sin(yaw + a) * c, y = -Math.sin(p), z = Math.cos(yaw + a) * c; sum += Math.log(hapke(Math.max(.03, s.y), y, x * s.x + y * s.y + z * s.z)); n++; }
-  const L = Math.exp(sum / n) * E0, lit = terrain.sunlit(cam.position.x, cam.position.z), t = Math.log(.225 / Math.pow(L, .88) / Math.pow(.42, .12) / (.45 + .55 * lit)); S.meter = S.meter ? S.meter + (t - S.meter) * (1 - Math.exp(-dt * 2.2)) : t; S.exposure = Math.exp(S.meter);
+  const L = Math.exp(sum / n) * E0, lit = terrain.sunlit(cam.position.x, cam.position.z), t = Math.log(.25 / Math.pow(L, .88) / Math.pow(.42, .12) / (.45 + .55 * lit)); S.meter = S.meter ? S.meter + (t - S.meter) * (1 - Math.exp(-dt * 2.2)) : t; S.exposure = Math.exp(S.meter);
 }
 let last = 0, acc = 0, slow = 0; const DT = 1 / 240;
 function frame(now) { const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; tick(dt); }
@@ -153,4 +153,4 @@ function render() {
   fu.uE.value = S.exposure * 2 ** S.ev; fu.uT.value = S.time + performance.now() * .001 % 1;
   renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam); bloom.threshold = 2.2 / fu.uE.value; bloom.render(renderer, null, rt, 0, false); renderer.setRenderTarget(null); renderer.render(post, pcam);
 }
-Object.assign(S, { tick, sim, pilot: (...a) => pilot(S, ...a), setSun, setMode, start, spawn, SITES, MODES, photo, render }); devtools(S); boot().catch(e => { console.error(e); $('#stat').textContent = 'Could not load: ' + e.message; });
+Object.assign(S, { tick, sim, pilot: (...a) => pilot(S, ...a), setSun, setMode, start, spawn, SITES, MODES, setPhoto, render }); devtools(S); boot().catch(e => { console.error(e); $('#stat').textContent = 'Could not load: ' + e.message; });
