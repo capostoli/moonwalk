@@ -66,7 +66,7 @@ export class Rover {
     v.addScaledVector(T.F, dt / M); T.iq.copy(q).invert(); const tb = T.T.applyQuaternion(T.iq), wb = T.a.copy(w).applyQuaternion(T.iq);
     const Lx = I.x * wb.x, Ly = I.y * wb.y, Lz = I.z * wb.z; wb.x += (tb.x - (wb.y * Lz - wb.z * Ly)) / I.x * dt; wb.y += (tb.y - (wb.z * Lx - wb.x * Lz)) / I.y * dt; wb.z += (tb.z - (wb.x * Ly - wb.y * Lx)) / I.z * dt; wb.multiplyScalar(1 - .06 * dt); wb.z *= 1 - .9 * dt; if (!this.wheels.some(h => h.touch)) { wb.x *= 1 - .8 * dt; wb.z *= 1 - .8 * dt; }
     // sport power only: gyros hold the rover level in flight, where 1/6 g leaves seconds to tumble
-    if (mode === MODES.SPORT && this.wheels.filter(h => h.touch).length < 2 && up.y > -.2) { const k = 1 - 2.4 * dt, l = T.b.set(0, 1, 0).applyQuaternion(T.iq); wb.x = wb.x * k + l.z * 5.5 * dt; wb.z = wb.z * k - l.x * 5.5 * dt; } // crew leaning into it
+    if (mode === MODES.SPORT && this.wheels.filter(h => h.load > 20).length < 2 && up.y > -.2) { const k = 1 - 2.4 * dt, l = T.b.set(0, 1, 0).applyQuaternion(T.iq); wb.x = wb.x * k + l.z * 5.5 * dt; wb.z = wb.z * k - l.x * 5.5 * dt; } // crew leaning into it
     if (as < .06 && Math.abs(this.drive) < .03) { // standing still: soil holds until the slope beats its friction angle
       const u = T.u, vn = v.dot(u), hold = u.y > .84 && this.wheels.filter(h => h.touch).length > 2 ? Math.max(0, 1 - 70 * dt) : 1 - 5 * dt; v.addScaledVector(u, -vn).multiplyScalar(hold).addScaledVector(u, vn); wb.multiplyScalar(1 - 5 * dt); }
     w.copy(wb).applyQuaternion(q); p.addScaledVector(v, dt); const a = w.length() * dt; if (a > 1e-9) q.premultiply(T.dq.setFromAxisAngle(T.b.copy(w).normalize(), a)).normalize(); this.odo += as * dt;
