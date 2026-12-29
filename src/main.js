@@ -126,17 +126,17 @@ const cp = new V3(), ct = new V3(), cq = new THREE.Quaternion(), cy = { yaw: 0 }
 function camera(dt) {
   const v = VIEWS[S.view], o = S.orbit, q = rover.q, p = rover.p; S.idle = (S.idle ?? 0) + dt; if (S.idle > 1.5 && !drag && Math.abs(rover.speed) > 1 && !S.photo) { o.yaw *= Math.exp(-dt * 1.6); o.pitch += (.20 - o.pitch) * (1 - Math.exp(-dt * 1.2)); }
   const hd = -rover.heading * Math.PI / 180; let dy = Math.atan2(Math.sin(hd - cy.yaw), Math.cos(hd - cy.yaw)); cy.yaw += dy * (first ? 1 : 1 - Math.exp(-dt * 3.2)); shake += (rover.bump - shake) * Math.min(1, dt * 20);
-  const cr = rover.crewL, on = v === 'commander'; cr.visible = !on;
+  const on = v === 'commander';
   if (v === 'chase' || v === 'low') {
     const D = v === 'low' ? Math.min(o.dist, 4.6) : o.dist, a = cy.yaw + o.yaw + (v === 'low' ? .55 : 0), pit = v === 'low' ? Math.min(o.pitch, .22) - .16 : o.pitch, tgt = ct.set(p.x, p.y + (v === 'low' ? .1 : .55), p.z), want = tmp.set(Math.sin(a) * Math.cos(pit), Math.sin(pit), Math.cos(a) * Math.cos(pit)).multiplyScalar(D).add(tgt);
     if (first) cp.copy(want); else { cp.add(tv.copy(rover.v).multiplyScalar(dt)); cp.lerp(want, 1 - Math.exp(-dt * 7)); } const m = terrain.height(cp.x, cp.z) + .32; if (cp.y < m) cp.y = m;
     cam.position.copy(cp); cam.lookAt(tgt); cam.fov = (v === 'low' ? 42 : 46) + Math.min(9, Math.abs(rover.speed) * .8);
   } else {
-    tmp.set(...(on ? [-.40, 1.63 - .74, -.02] : [.36, 1.36 - .74, -1.95])).applyQuaternion(q).add(p); cam.position.copy(tmp); cq.setFromEuler(new THREE.Euler(-(o.pitch - .20) - (on ? .13 : .03), o.yaw, 0, 'YXZ')); cam.quaternion.copy(q).multiply(cq); cam.fov = on ? 62 : 38;
+    tmp.set(...(on ? [-.40, 1.63 - .74, -.02] : [.36, 1.36 - .74, -1.95])).applyQuaternion(q).add(p); cam.position.copy(tmp); cq.setFromEuler(new THREE.Euler(-(o.pitch - .20) - (on ? .34 : .03), o.yaw, 0, 'YXZ')); cam.quaternion.copy(q).multiply(cq); cam.fov = on ? 78 : 38;
   }
   const isTV = v === 'television' && !S.freeCam ? 1 : 0; if (isTV !== fu.uTV.value) { fu.uTV.value = isTV; $('#tv').classList.toggle('on', !!isTV); }
   if (shake > .02 && !S.photo) { cam.rotateZ((Math.random() - .5) * shake * .006); cam.rotateX((Math.random() - .5) * shake * .010); }
-  if (S.freeCam) { cam.position.set(...S.freeCam.p); cam.lookAt(...S.freeCam.t); cam.fov = S.freeCam.fov ?? 45; cr.visible = true; }
+  if (S.freeCam) { cam.position.set(...S.freeCam.p); cam.lookAt(...S.freeCam.t); cam.fov = S.freeCam.fov ?? 45; }
   cam.updateProjectionMatrix(); cam.updateMatrixWorld(); first = false;
 }
 
@@ -177,7 +177,7 @@ S.probe = all => {
 };
 function render() {
   renderer.info.reset(); rocks.update(rover.p.x, rover.p.z); if (rocks.changed) { rocks.changed = false; shadows.c[1].at.x = 1e9; }
-  sky.update(cam, E0); tracks.update(rover.p.x, rover.p.z); rover.obj.updateMatrixWorld(); grime.value.set(1 - Math.exp(-rover.odo / 2200), rover.p.y - .74); shadows.render(rover.p, sky.sunDir); S.probe(pFull); pFull = false; terrain.update(cam); // after the probe, which borrows the ground mesh
+  sky.update(cam, E0); tracks.update(rover.p.x, rover.p.z); rover.obj.updateMatrixWorld(); grime.value.set(1 - Math.exp(-rover.odo / 2200), rover.p.y - .74, VIEWS[S.view] === 'commander' && !S.freeCam ? .36 : 0); shadows.render(rover.p, sky.sunDir); S.probe(pFull); pFull = false; terrain.update(cam); // after the probe, which borrows the ground mesh
   const l = terrain.sunlit(rover.p.x, rover.p.z), e = sky.sunDir.y; dust.u.uL.value.setRGB(.26, .243, .222).multiplyScalar(E0 / 9 * l * (.35 + e)); dust.u.uSun.value.copy(sky.sunDir); dust.update(S.time, S.H);
   fu.uE.value = S.exposure * 2 ** S.ev; fu.uT.value = S.time + performance.now() * .001 % 1;
   renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam); bloom.threshold = 2.2 / fu.uE.value; bloom.render(renderer, null, rt, 0, false); renderer.setRenderTarget(null); renderer.render(post, pcam);

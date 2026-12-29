@@ -35,6 +35,8 @@ Three ways to play:
 
 ![Tread prints in the soil](docs/tracks.jpg)
 
+![From the commander's seat](docs/seat.jpg)
+
 ![Crew with the plain reflected in their visors](docs/visor.jpg)
 
 ![Parked at the rim of Hadley Rille](docs/rille.jpg)

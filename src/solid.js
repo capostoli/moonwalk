@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { HEIGHT, LIGHT } from './glsl.js';
 /** Give a standard PBR material lunar sunlight, our shadow maps and a coat of dust. */
-/** Dust the rover has picked up: x = 0 fresh to 1 filthy, y = height of its floor. Only materials flagged GRIME use it. */
-export const grime = { value: new THREE.Vector2(0, 0) };
+/** Dust the rover has picked up: x = 0 fresh to 1 filthy, y = height of its floor, z = radius around the eye left open so the commander sees out of the helmet. Only materials flagged GRIME use it. */
+export const grime = { value: new THREE.Vector3(0, 0, 0) };
 export function solid(m, terrain, dust = .5) {
   if (m.userData.solid) return; m.userData.solid = true; m.envMapIntensity = 1;
   m.onBeforeCompile = s => {
@@ -14,10 +14,13 @@ export function solid(m, terrain, dust = .5) {
         for(int i=0;i<4;i++){ vec3 q=wq.xyz-uWh[i].xyz; float h=dot(q,uWn[i]), f=uWh[i].w; if(f>.0005 && dot(q,q)<.16 && h<f*2.2){ float g=(h+f*2.2)*.5; g=max(h,mix(f,g,smoothstep(0.,f*2.2,h))); wq.xyz+=uWn[i]*(g-h); } } // woven wire flattens where it meets the soil
 #endif
         vWP=wq.xyz; vWN=mat3(modelMatrix)*objectNormal; vOP=position; vec2 dq=wq.xz-uCam.xz; wq.y-=dot(dq,dq)/3474800.; vec4 mvPosition=viewMatrix*wq; gl_Position=projectionMatrix*mvPosition;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DShadow;\nvarying vec3 vWP, vWN, vOP; uniform float uDust; uniform vec2 uGrime;\n' + HEIGHT + LIGHT.replace(/uniform highp/g, 'uniform highp') + `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DShadow;\nvarying vec3 vWP, vWN, vOP; uniform float uDust; uniform vec3 uGrime; uniform vec3 uCam;\n' + HEIGHT + LIGHT.replace(/uniform highp/g, 'uniform highp') + `
       float hh3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
       float nn3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(hh3(i),hh3(i+vec3(1,0,0)),f.x),mix(hh3(i+vec3(0,1,0)),hh3(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh3(i+vec3(0,0,1)),hh3(i+vec3(1,0,1)),f.x),mix(hh3(i+vec3(0,1,1)),hh3(i+1.),f.x),f.y),f.z); }`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef GRIME
+        if(uGrime.z>0. && distance(vWP,uCam)<uGrime.z) discard;
+#endif`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float dn=nn3(vOP*7.)*.55+nn3(vOP*31.)*.3+nn3(vOP*120.)*.15, dU=clamp(normalize(vWN).y*.6+.4,0.,1.);
         float dq=uDust;
 #ifdef GRIME
