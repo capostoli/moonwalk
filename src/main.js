@@ -72,7 +72,7 @@ const SAVE = 'moonwalk.traverse';
 function load() { try { const d = S.saved = JSON.parse(localStorage.getItem(SAVE)); if (!d) return; S.done.clear(); d.done.forEach(i => S.done.add(i)); hud.mass = d.mass; S.time = d.time; S.battery = d.battery; rover.odo = d.odo; $('[data-start=traverse]').textContent = 'Continue the traverse'; } catch { S.saved = null; } }
 S.save = clear => { if (clear) localStorage.removeItem(SAVE); else if (S.kind === 'traverse' && !S.over) localStorage.setItem(SAVE, JSON.stringify({ done: [...S.done], mass: hud.mass, time: S.time, battery: S.battery, odo: rover.odo, p: [rover.p.x, rover.p.z, -rover.heading * Math.PI / 180] })); };
 function start(kind) {
-  const resume = S.kind === kind && !(kind === 'race' && !race.on); const was = S.kind; S.kind = kind; S.state = 'play'; $('#menu').hidden = true; $('#hud').classList.remove('off'); S.orbit.yaw = 0; snd.start(); if (resume) return; if (was === 'traverse') S.save(); $('[data-start=traverse]').textContent = 'Continue the traverse';
+  const resume = S.kind === kind && !(kind === 'race' && !race.on); const was = S.kind; S.kind = kind; S.state = 'play'; $('#menu').hidden = true; $('#hud').classList.remove('off'); S.orbit.yaw = 0; snd.start(); if (resume) return; if (was === 'traverse') S.save(); if (kind === 'traverse' || S.saved) $('[data-start=traverse]').textContent = 'Continue the traverse';
   if (kind !== 'race') race.stop(); snd.quindar(); $('#card').hidden = true; first = true;
   if (kind === 'traverse') { if (was) { load(); spawn(); } const n = SITES.find(s => !S.done.has(s.id)) ?? null; hud.target(n); hud.say(n ? `Drive to ${n.name}. Follow the bearing at the top of the screen.` : 'All samples aboard. Drive back to the lunar module.', 7); }
   else if (kind === 'race') race.begin(rover, hud, S); else hud.target(null);
@@ -94,9 +94,12 @@ cv.addEventListener('pointermove', e => { if (!drag) return; S.orbit.yaw -= e.mo
 cv.addEventListener('wheel', e => { S.orbit.dist = Math.max(3, Math.min(60, S.orbit.dist * Math.exp(e.deltaY * .001))); }, { passive: true });
 { const g = $('#reseau'); let h = ''; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const x = 10 + i * 20, y = 10 + j * 20, k = i === 2 && j === 2 ? 1.5 : .8; h += `<path d="M${x - k * .6} ${y}H${x + k * .6}M${x} ${y - k}V${y + k}" stroke="#000c" stroke-width="1" vector-effect="non-scaling-stroke"/>`; } g.innerHTML = h; }
 function setPhoto(on, menu) { S.photo = on; $('#hud').classList.toggle('off', on || !!menu); $('#reseau').style.display = on ? 'block' : 'none'; }
+const PAD = { 1: 'KeyR', 2: 'KeyE', 3: 'KeyC', 4: 'KeyT', 5: 'KeyG', 8: 'KeyP', 9: 'Escape' }, held = {};
+const gamepad = () => [...(navigator.getGamepads?.() ?? [])].find(p => p?.connected);
+function padButtons() { const p = gamepad(); if (!p) return; for (const i in PAD) { const d = !!p.buttons[i]?.pressed; if (d !== !!held[i]) { held[i] = d; dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: PAD[i] })); } } }
 function input(dt) {
-  const k = S.keys, i = rover.in, pad = navigator.getGamepads?.()[0]; let t = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), b = k.Space ? 1 : 0;
-  if (pad) { const a = v => Math.abs(v) < .12 ? 0 : v; t = t || pad.buttons[7].value - pad.buttons[6].value; s = s || a(pad.axes[0]); b = b || +pad.buttons[0].pressed; S.orbit.yaw -= a(pad.axes[2]) * dt * 2.4; S.orbit.pitch += a(pad.axes[3]) * dt * 1.4; }
+  const k = S.keys, i = rover.in, pad = gamepad(); let t = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), b = k.Space ? 1 : 0;
+  if (pad) { const a = v => Math.abs(v) < .12 ? 0 : v; t = t || (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0); s = s || a(pad.axes[0] ?? 0); b = b || +pad.buttons[0].pressed; S.orbit.yaw -= a(pad.axes[2] ?? 0) * dt * 2.4; S.orbit.pitch += a(pad.axes[3] ?? 0) * dt * 1.4; }
   if (t < 0 && rover.speed > .8) { b = Math.max(b, -t); t = 0; } if (t > 0 && rover.speed < -.8) { b = 1; t = 0; }
   if (S.battery <= 0) t *= .25; if (S.auto) ({ t, s, b } = S.auto); i.throttle = t; i.steer = s; i.brake = b;
 }
@@ -155,6 +158,7 @@ function sim(dt) {
   S.time += dt; input(dt); race.update(dt); acc += dt; rover.bump *= Math.exp(-dt * 9); while (acc >= DT) { rover.step(DT); acc -= DT; } bumpInto(0, 0, 4.4); const [ax, az] = local(26.13406, 3.62991); bumpInto(ax, az, 1.6); throwDust(dt); S.battery = Math.max(0, S.battery - rover.power * dt / 2.4e7);
 }
 function tick(dt) {
+  padButtons();
   const play = S.state === 'play';
   if (play && !S.hold) { sim(dt); hud.update(dt, snd); snd.update(rover.speed, Math.abs(rover.drive), rover.bump); }
   else if (S.state === 'menu') { S.menuT = (S.menuT ?? 0) + dt; S.orbit.yaw = S.kind ? S.orbit.yaw + dt * .03 : .80 + Math.sin(S.menuT * .05) * .35; S.orbit.pitch = .06; if (!S.kind) S.orbit.dist = 8; }

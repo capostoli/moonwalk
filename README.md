@@ -23,7 +23,15 @@ Open http://localhost:5199.
 | E (hold) | Collect a sample | T | Move the sun |
 | R | Right the rover | Esc | Pause |
 
-Drag to look around, scroll to zoom. A gamepad works too.
+Drag to look around, scroll to zoom. On a gamepad: triggers drive and reverse, left stick steers, A brakes, X samples, Y changes camera, B rights the rover, Start pauses.
+
+Three ways to play:
+
+- **Traverse.** Five stops from the real mission. Collect a sample at each, then drive home to the lander. Progress is saved.
+- **Time trial.** Twelve gates on the plain south-west of the lander. Your best time is kept for each power setting.
+- **Free drive.** Go anywhere in an 8 km square of 2 m terrain, and further if you like.
+
+![Side view with Mons Hadley Delta behind](docs/side.jpg)
 
 ## What is real
 
@@ -46,6 +54,7 @@ python -m venv .venv && .venv/Scripts/pip install numpy scipy pillow rasterio
 blender -b -P blender/rover.py                # writes public/models
 blender -b -P blender/rocks.py
 blender -b -P blender/site.py
+blender -b -P blender/gate.py
 ```
 
 ## Data credits

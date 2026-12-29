@@ -61,23 +61,32 @@ def delight(img, nx, ny, valid):
     print('   delight coef', np.round(c[:3], 2), 'r2', 1-((y-A@c)**2).mean()/y.var())
     return img/np.maximum(pred, c[0]*.30)
 
-def detail(n, size, rmin, rmax, dens, seed, rough):
+def detail(n, size, rmin, rmax, dens, seed, rough, clods=0):
     rng = np.random.default_rng(seed); z = np.zeros((n, n), 'f8'); res = size/n
     f = np.fft.fftfreq(n, 1/n); kr = np.hypot(*np.meshgrid(f, f)); kr[0, 0] = 1
     ph = np.fft.fft2(rng.normal(size=(n, n))); fb = np.real(np.fft.ifft2(ph/kr**1.75*(kr > 3))); z += fb/fb.std()*rough
     N = int(dens*size*size*(1/rmin**2-1/rmax**2)); u = rng.random(N); R = (1/rmin**2-u*(1/rmin**2-1/rmax**2))**-.5
     for r in np.sort(R)[::-1]:
-        cx, cy = rng.random(2)*n; age = rng.random()**.36; ext = r*2.3; w = int(ext/res)+2
+        cx, cy = rng.random(2)*n; age = rng.random()**.26; ext = r*2.3; w = int(ext/res)+2
         ix, iy = np.arange(int(cx)-w, int(cx)+w+1), np.arange(int(cy)-w, int(cy)+w+1)
         X, Y = np.meshgrid((ix-cx)*res, (iy-cy)*res); an = np.arctan2(Y, X); d = np.hypot(X, Y)/r
-        d = d*(1+.035*np.sin(an*2+rng.random()*6)+.02*np.sin(an*3+rng.random()*6))
-        dep = r*(.36*(1-age)+.075); rim = dep*.24
+        irr = rng.uniform(.02, .11)  # no two outlines alike: lopsided, scalloped, some nearly filled in
+        d = d*(1+sum(irr/m**.6*rng.normal()*np.sin(an*m+rng.random()*6.283) for m in (1, 2, 3, 5, 7)))
+        d = np.hypot(d, 0)*(1+rng.uniform(-.12, .12)*np.cos(an-rng.random()*6.283)); lum = 1+.45*rng.random()*np.sin(an*2+rng.random()*6.283)+.3*rng.random()*np.sin(an*5+rng.random()*6.283)
+        dep = r*(.36*(1-age)+.075)*rng.uniform(.45, 1.15); rim = dep*.24*lum
         bowl = np.where(d < 1, -dep*(1-d**2)**(1+.6*age)+rim*d**4, rim*np.exp(-(d-1)/(.35+.35*age))); bowl *= np.clip((2.3-d)/.6, 0, 1)
         g = np.ix_(iy % n, ix % n); old = z[g]; k = np.clip(1.15-d, 0, 1)*.6*(1-age); z[g] = old*(1-k)+bowl
-        return z-np.mean(z)
+        # clods: loose crumbs of soil in clusters, the lumpy look of undisturbed regolith close up
+    if clods:
+        C = int(clods*size*size); cl = rng.random((max(C//30, 1), 2))*n; who = rng.integers(0, len(cl), C); sp = rng.exponential(1.1/res, C)*(1+3*(rng.random(C) < .4)); th = rng.random(C)*6.283
+        for i in range(C):
+            cx, cy = (cl[who[i]]+sp[i]*np.array([np.cos(th[i]), np.sin(th[i])])) % n; r = .016*(1-rng.random()*.93)**-.45; w = int(r*1.4/res)+2
+            ix, iy = np.arange(int(cx)-w, int(cx)+w+1), np.arange(int(cy)-w, int(cy)+w+1); X, Y = np.meshgrid((ix-cx)*res, (iy-cy)*res); a = rng.random()*3.14; e = rng.uniform(.6, 1)
+            d2 = ((X*np.cos(a)+Y*np.sin(a))/r)**2+((Y*np.cos(a)-X*np.sin(a))/(r*e))**2; z[np.ix_(iy % n, ix % n)] += r*.36*np.clip(1-d2, 0, 1)**.8
+    return z-np.mean(z)
 def details():
     dA = ndi.gaussian_filter(detail(1024, 96.0, .50, 6.5, .017, 4, .06), .9, mode='wrap')
-    dB = ndi.gaussian_filter(detail(1024, 17.0, .04, .5, .060, 9, .015), .6, mode='wrap')
+    dB = ndi.gaussian_filter(detail(1024, 17.0, .04, .5, .060, 9, .015, 32), .7, mode='wrap')
     write_h('detailA.bin', dA, .0005); write_h('detailB.bin', dB, .0001); return dA, dB
 if '--detail' in __import__('sys').argv: details(); raise SystemExit
 print('SLDEM'); L0, L1, L2 = LEVELS

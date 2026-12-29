@@ -190,7 +190,7 @@ export class Terrain {
           vec4 A=texture(tDA,qa), B=texture(tDB,qb); vec2 sA=unrot(uRotA,A.yz)*mo, sB=unrot(uRotB,B.yz);
           vec2 sd=sA+sB, sm=vec2(0.);
           float nf=smoothstep(60.,5.,vD);
-          if(nf>0.){ vec4 C=texture(tDB,qc), D=texture(tDA,qd); sm=(C.zy*2.3+D.yz*1.3)*nf; }       // centimetre clods
+          if(nf>0.){ vec4 C=texture(tDB,qc), D=texture(tDA,qd); sm=(C.zy*1.25+D.yz*1.2)*nf; }       // centimetre clods
           float gr=0.; float gf=smoothstep(9.,1.,vD); if(gf>0.){ gr=(vn(p*170.)+vn(p*390.)-1.)*gf; }
           // wheel tracks
           vec2 st=vec2(0.); float dk=0.; vec2 t0=abs(p-uT0.xy)*uT0.z, t1=abs(p-uT1.xy)*uT1.z; float k0=smoothstep(.48,.44,max(t0.x,t0.y)), k1=smoothstep(.48,.44,max(t1.x,t1.y));
@@ -205,8 +205,8 @@ export class Terrain {
           if(sh>0. && vD<150. && uQuality>.5){
             vec2 dir=uSun.xz/hz; float tE=uSun.y/hz-dot(S,dir), h0=A.x*mo+B.x, c=1., t=.05*(1.+.6*ign(gl_FragCoord.xy)); 
             float vl=log2(max(1.,vD*.012/.09)), vb=log2(max(1.,vD*.012/.0166));
-            for(int i=0;i<13;i++){ vec2 q=p+dir*t; float hh=textureLod(tDA,rot(uRotA,q),max(vl,log2(t*.18/.094))).r*mo+textureLod(tDB,rot(uRotB,q),max(vb,log2(t*.18/.0166))).r; c=min(c,(h0+.004+t*tE-hh)/t); t*=1.46; }
-            sh*=mix(1.,smoothstep(-.075,.045,c),smoothstep(150.,90.,vD));
+            for(int i=0;i<13;i++){ vec2 q=p+dir*t; float hh=textureLod(tDA,rot(uRotA,q),max(vl,log2(t*.18/.094))).r*mo+textureLod(tDB,rot(uRotB,q),max(vb,log2(t*.18/.0166))).r; c=min(c,(h0+.004+vD*.0005+t*tE-hh)/(t+.06)); t*=1.46; }
+            sh*=mix(1.,smoothstep(-.12,.06,c),smoothstep(150.,90.,vD));
           }
           if(sh>0.) sh*=objShadow(vW,gn);
           alb*=1.+(vn(p*.9)-.5)*.10+(vn(p*7.)-.5)*.08*nf+gr*.22;
