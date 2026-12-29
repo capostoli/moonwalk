@@ -23,6 +23,7 @@ export class Tracks {
           o=vec4(h,fl*(.75+.25*tread)+berm*.35,0.,max(fl,smoothstep(.0,.35,berm))); }` });
     this.mesh = new THREE.Mesh(g, this.m); this.mesh.frustumCulled = false; this.cam = new THREE.OrthographicCamera(); this.q = []; this.last = {};
   }
+  skip() { this.q.length = 0; this.last = {}; }
   /** Extend the rut under one wheel. */
   add(id, x, z, depth, slip, touching) {
     const l = this.last[id]; if (!touching) { this.last[id] = null; return; }
@@ -47,6 +48,7 @@ export class Tracks {
       let k = 0; const P = this.pos, U = this.uv, w = l.key ? .5 : .20;
       const flush = () => { if (!k) return; this.g.setDrawRange(0, k * 6); this.g.attributes.position.needsUpdate = this.g.attributes.a.needsUpdate = true; this.m.uniforms.uCo.value = l.key; r.setRenderTarget(l.rt); r.render(this.mesh, this.cam); k = 0; };
       for (const [x0, z0, ax, az, s0, x1, z1, bx, bz, s1, dep, sl] of this.q) {
+        if (Math.abs(x0 - l.u.x) > l.T * .47 || Math.abs(z0 - l.u.y) > l.T * .47) continue;
         const ux = Math.floor(x0 / l.T), uz = Math.floor(z0 / l.T);
         for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
           const f = (x, z) => [((x / l.T) - ux + ox) * 2 - 1, ((z / l.T) - uz + oz) * 2 - 1], v = [f(x0 - ax * w, z0 - az * w), f(x0 + ax * w, z0 + az * w), f(x1 - bx * w, z1 - bz * w), f(x1 + bx * w, z1 + bz * w)];

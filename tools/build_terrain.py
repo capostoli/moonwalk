@@ -76,7 +76,7 @@ def detail(n, size, rmin, rmax, dens, seed, rough):
         g = np.ix_(iy % n, ix % n); old = z[g]; k = np.clip(1.15-d, 0, 1)*.6*(1-age); z[g] = old*(1-k)+bowl
         return z-np.mean(z)
 def details():
-    dA = ndi.gaussian_filter(detail(1024, 96.0, .55, 6.0, .017, 4, .06), 1.0, mode='wrap')
+    dA = ndi.gaussian_filter(detail(1024, 96.0, .55, 6.0, .009, 4, .07), 1.1, mode='wrap')
     dB = ndi.gaussian_filter(detail(1024, 17.0, .045, .5, .034, 9, .013), .7, mode='wrap')
     write_h('detailA.bin', dA, .0005); write_h('detailB.bin', dB, .0001); return dA, dB
 if '--detail' in __import__('sys').argv: details(); raise SystemExit

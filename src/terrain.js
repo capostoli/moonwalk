@@ -47,7 +47,7 @@ export class Terrain {
       uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunE: { value: 20 }, uAmb: { value: .008 },
       tSM0: v(), tSM1: v(), uSMat0: { value: new THREE.Matrix4() }, uSMat1: { value: new THREE.Matrix4() }, uSMi: { value: new THREE.Vector4() },
       tT0: v(), tT1: v(), uT0: { value: new THREE.Vector4() }, uT1: { value: new THREE.Vector4() },
-      uCam: { value: new THREE.Vector3() }, uQuality: { value: 1 },
+      uCam: { value: new THREE.Vector3() }, uWalk: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1e6, 1e6, 1, 0)) }, uQuality: { value: 1 },
     };
   }
 
@@ -176,6 +176,10 @@ export class Terrain {
         float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
         float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y); }
         vec2 unrot(vec4 r, vec2 s){ float k=length(r.xy); vec2 a=r.xy/k, b=r.zw/k; return vec2(a.x*s.x+b.x*s.y, a.y*s.x+b.y*s.y); }
+        // boot prints trodden around the lander and the experiments
+        uniform vec4 uWalk[4];
+        float boots(vec2 p){ float z=0.; for(int k=0;k<2;k++){ vec2 g=p/.52+float(k)*vec2(.37,.71), c=floor(g); float a=h21(c+float(k)*19.), b=h21(c+7.3); vec2 q=p-(c+.5+.32*(vec2(a,b)-.5)-float(k)*vec2(.37,.71))*.52; float dens=0.; for(int i=0;i<4;i++) dens=max(dens,1.-length((c+.5)*.52-uWalk[i].xy)/uWalk[i].z); if(h21(c+3.1)>dens*1.15) continue; float fr=h21(c+11.7); fr=.12+.88*fr*fr;
+          float th=a*6.2831+b; q=vec2(cos(th)*q.x+sin(th)*q.y,cos(th)*q.y-sin(th)*q.x); float w=.052-.012*smoothstep(-.02,-.07,q.y)*smoothstep(-.12,-.06,q.y); float d=length(vec2(q.x,max(abs(q.y)-.090,0.)))-w-.012; float in_=smoothstep(.014,-.010,d); z+=fr*(-.017*in_*(1.-.22*fr*smoothstep(-.6,.6,sin(q.y*340.)))+.005*exp(-pow((d-.02)/.018,2.))); } return z; }
         void main(){
           vec2 p=vW.xz; vec3 V=normalize(uCam-vW);
           vec2 u0=luv(uL0,p), u1=luv(uL1,p), u2=luv(uL2,p); float a0=edgeIn(u0,.02), a1=edgeIn(u1,.02);
@@ -191,6 +195,9 @@ export class Terrain {
           vec2 st=vec2(0.); float dk=0.; vec2 t0=abs(p-uT0.xy)*uT0.z, t1=abs(p-uT1.xy)*uT1.z; float k0=smoothstep(.48,.44,max(t0.x,t0.y)), k1=smoothstep(.48,.44,max(t1.x,t1.y));
           if(k1>0.) dk=texture(tT1,p*uT1.z).g*k1;
           if(k0>0.){ float e=uT0.w; vec2 c=p*uT0.z; vec4 T=texture(tT0,c); st=vec2(texture(tT0,c+vec2(e,0)).r-texture(tT0,c-vec2(e,0)).r,texture(tT0,c+vec2(0,e)).r-texture(tT0,c-vec2(0,e)).r)*uT0.z/(2.*e)*k0; dk=mix(dk,T.g,k0); sm*=1.-.75*T.g*k0; }
+          float wk=0.; for(int i=0;i<4;i++) wk=max(wk,1.-length(p-uWalk[i].xy)/uWalk[i].z);
+          if(wk>0. && vD<45.){ float b0=boots(p), e=.006; vec2 bs=vec2(boots(p+vec2(e,0.))-b0,boots(p+vec2(0.,e))-b0)/e; st+=bs*smoothstep(45.,25.,vD)*(1.-.8*dk); }
+          if(wk>0.) dk=max(dk,.55*smoothstep(0.,.7,wk));
           vec2 s=S+sd+sm+st; vec3 n=normalize(vec3(-s.x,1.,-s.y)), gn=normalize(vec3(-S.x,1.,-S.y));
           // detail-scale cast shadows: march the relief toward the sun
           float sh=sunFrac(cl), hz=length(uSun.xz);

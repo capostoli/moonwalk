@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Terrain } from './terrain.js'; import { Rover, MODES } from './rover.js'; import { Rocks } from './rocks.js'; import { SunShadows } from './shadows.js';
-import { Tracks } from './tracks.js'; import { Dust } from './dust.js'; import { Sky } from './sky.js'; import { Sound } from './audio.js'; import { solidify } from './solid.js'; import { Hud } from './hud.js'; import { SITES } from './sites.js';
+import { Tracks } from './tracks.js'; import { Dust } from './dust.js'; import { Sky } from './sky.js'; import { Sound } from './audio.js'; import { solidify } from './solid.js'; import { Hud } from './hud.js'; import { SITES } from './sites.js'; import { pilot, devtools } from './autopilot.js';
 
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), V3 = THREE.Vector3;
 const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true });
@@ -45,7 +45,7 @@ const sunLight = new THREE.DirectionalLight(0xfffaf2, E0); scene.add(sunLight, s
 const local = (lat, lon) => { const m = terrain.meta, k = Math.PI / 180 * m.radius; return [(lon - m.lon0) * k * Math.cos(m.lat0 * Math.PI / 180), -(lat - m.lat0) * k]; };
 async function boot() {
   const bar = $('#load i'), stat = $('#stat'), gl = new GLTFLoader(), prog = p => bar.style.width = p * 90 + '%'; resize();
-  const [, rv, rk] = await Promise.all([terrain.load('terrain/', prog), gl.loadAsync('models/rover.glb'), gl.loadAsync('models/rocks.glb')]);
+  const [, rv, rk, st] = await Promise.all([terrain.load('terrain/', prog), gl.loadAsync('models/rover.glb'), gl.loadAsync('models/rocks.glb'), gl.loadAsync('models/site.glb')]);
   stat.textContent = 'Casting mountain shadows'; await new Promise(r => setTimeout(r, 30));
   pmrem = new THREE.PMREMGenerator(renderer); sky = S.sky = new Sky(scene, terrain.meta.lat0, terrain.meta.lon0);
   shadows = S.shadows = new SunShadows(renderer, scene, terrain.uniforms); tracks = S.tracks = new Tracks(renderer, terrain.uniforms); dust = S.dust = new Dust(); scene.add(terrain.mesh, dust.mesh);
@@ -54,6 +54,11 @@ async function boot() {
     if (s.rille) { let x = -900; while (x > -3500 && terrain.macro(x, 250) > terrain.macro(x + 120, 250) - 26) x -= 10; s.x = x + 95; s.z = 250; }
     else { let [x, z] = local(s.lat, s.lon); if (s.id !== 'george') { let b = 1e9, bx = x, bz = z; for (let i = -300; i <= 300; i += 20) for (let j = -300; j <= 300; j += 20) { const h = terrain.macro(x + i, z + j) - (terrain.macro(x + i + 260, z + j) + terrain.macro(x + i - 260, z + j) + terrain.macro(x + i, z + j + 260) + terrain.macro(x + i, z + j - 260)) / 4; if (h < b) { b = h; bx = x + i; bz = z + j; } } x = bx; z = bz; } s.x = x + s.off[0]; s.z = z + s.off[1]; }
   }
+  // the landing site, at LROC-surveyed positions
+  const put = (n, x, z, ry, r) => { const o = st.scene.getObjectByName(n), a = new V3(), g = new THREE.Group(), pts = r ? [[r, 0], [-r, 0], [0, r], [0, -r]].map(([i, j]) => terrain.height(x + i, z + j)) : null; let y = terrain.height(x, z); if (r) { y = (pts[0] + pts[1] + pts[2] + pts[3]) / 4; a.set(pts[1] - pts[0], 2 * r, pts[3] - pts[2]).normalize(); g.quaternion.setFromUnitVectors(new V3(0, 1, 0), a); } g.position.set(x, y - (r > 2 ? .06 : .01), z); o.position.set(0, 0, 0); o.rotation.y = ry; g.add(o); scene.add(g); g.updateMatrixWorld(true); g.traverse(q => { q.layers.enable(2); q.matrixAutoUpdate = false; }); return g; };
+  const [ax, az] = local(26.13406, 3.62991), [lx, lz] = local(26.13341, 3.62850), W = terrain.uniforms.uWalk.value; S.site = [put('LM', 0, 0, Math.PI / 2, 4.2), put('flag', -9, -7.5, 2.5), put('alsep', ax, az, .4, .6), put('lrrr', lx, lz, Math.PI, .5)];
+  for (const g of S.site) solidify(g, terrain, { default: .22, gold_foil: .10, amber_foil: .14, silver_foil: .12, lm_glass: .05, flag_red: .12, flag_white: .12, flag_blue: .12, quartz: .1, nozzle: .2 });
+  W[0].set(-4, -1, 17, 0); W[1].set(ax, az, 9, 0); W[2].set(lx, lz, 6, 0); W[3].set(4, -13, 7, 0); rocks.keep.push([ax, az, 5], [lx, lz, 2], [-9, -7.5, 1.5]);
   rover = S.rover = new Rover(rocks); scene.add(rover.attach(rv)); solidify(rover.obj, terrain, { default: .42, gold_foil: .1, silver_foil: .18, visor: .02, gold_mesh: .15, suit: .34, beta_cloth: .42, fender: .55, dial: .05, wire: .5, titanium: .5, black: .3, red: .2 });
   hud = S.hud = new Hud(terrain, rover, S);
   for (const [i, s] of SUNS.entries()) { const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => setSun(i); $('#suns').append(b); }
@@ -62,7 +67,7 @@ async function boot() {
   bar.style.width = '100%'; $('#load').hidden = true; stat.hidden = true; $('#go').hidden = false; S.state = 'menu'; S.ready = true; renderer.setAnimationLoop(frame);
 }
 function setMode(m) { rover.mode = m; document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('sel', b._m === m)); }
-function spawn() { rover.place(18, 14, 1.25); for (let i = 0; i < 480; i++) rover.step(1 / 240); }
+function spawn() { rover.place(4, -13, -250 * Math.PI / 180); for (let i = 0; i < 480; i++) rover.step(1 / 240); }
 function start(kind) { S.kind = kind; S.state = 'play'; $('#menu').hidden = true; $('#hud').classList.remove('off'); snd.start(); snd.quindar(); if (kind === 'traverse') { hud.target(SITES.find(s => !S.done.has(s.id)) ?? null); hud.say('Drive to Elbow Crater. Follow the bearing at the top of the screen.', 7); } else hud.target(null); $('#go button').textContent = 'Resume'; }
 document.querySelectorAll('[data-start]').forEach(b => b.onclick = () => start(b.dataset.start));
 
@@ -104,6 +109,7 @@ function throwDust(dt) {
   }
 }
 
+function bumpInto(x, z, r) { const dx = rover.p.x - x, dz = rover.p.z - z, d = Math.hypot(dx, dz), R = r + 1.3; if (d >= R) return; const nx = dx / d, nz = dz / d, vn = rover.v.x * nx + rover.v.z * nz; rover.p.x = x + nx * R; rover.p.z = z + nz * R; if (vn < 0) { rover.v.x -= nx * vn * 1.15; rover.v.z -= nz * vn * 1.15; if (vn < -.6) rover.bump = 1; } }
 // ---------------------------------------------------------------- cameras
 const cp = new V3(), ct = new V3(), cq = new THREE.Quaternion(), cy = { yaw: 0 }; let shake = 0, first = true;
 function camera(dt) {
@@ -131,10 +137,13 @@ function meter(dt) {
 }
 let last = 0, acc = 0, slow = 0; const DT = 1 / 240;
 function frame(now) { const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; tick(dt); }
+function sim(dt) {
+  S.time += dt; input(dt); acc += dt; rover.bump *= Math.exp(-dt * 9); while (acc >= DT) { rover.step(DT); acc -= DT; } bumpInto(0, 0, 4.4); const [ax, az] = local(26.13406, 3.62991); bumpInto(ax, az, 1.6); throwDust(dt); S.battery = Math.max(0, S.battery - rover.power * dt / 2.4e7);
+}
 function tick(dt) {
   const play = S.state === 'play';
-  if (play && !S.hold) { S.time += dt; input(dt); acc += dt; rover.bump *= Math.exp(-dt * 9); while (acc >= DT) { rover.step(DT); acc -= DT; } throwDust(dt); S.battery = Math.max(0, S.battery - rover.power * dt / 2.4e7); hud.update(dt, snd); snd.update(rover.speed, Math.abs(rover.drive), rover.bump); }
-  else if (S.state === 'menu') { S.menuT = (S.menuT ?? 0) + dt; S.orbit.yaw = S.kind ? S.orbit.yaw + dt * .03 : 2.35 + Math.sin(S.menuT * .05) * .5; S.orbit.pitch = .10; }
+  if (play && !S.hold) { sim(dt); hud.update(dt, snd); snd.update(rover.speed, Math.abs(rover.drive), rover.bump); }
+  else if (S.state === 'menu') { S.menuT = (S.menuT ?? 0) + dt; S.orbit.yaw = S.kind ? S.orbit.yaw + dt * .03 : .80 + Math.sin(S.menuT * .05) * .35; S.orbit.pitch = .06; if (!S.kind) S.orbit.dist = 8; }
   rover.sync(sky.earthDir); camera(dt); meter(dt); render();
 }
 function render() {
@@ -144,4 +153,4 @@ function render() {
   fu.uE.value = S.exposure * 2 ** S.ev; fu.uT.value = S.time + performance.now() * .001 % 1;
   renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam); bloom.threshold = 2.2 / fu.uE.value; bloom.render(renderer, null, rt, 0, false); renderer.setRenderTarget(null); renderer.render(post, pcam);
 }
-Object.assign(S, { tick, setSun, setMode, start, spawn, SITES, MODES, photo, render }); boot().catch(e => { console.error(e); $('#stat').textContent = 'Could not load: ' + e.message; });
+Object.assign(S, { tick, sim, pilot: (...a) => pilot(S, ...a), setSun, setMode, start, spawn, SITES, MODES, photo, render }); devtools(S); boot().catch(e => { console.error(e); $('#stat').textContent = 'Could not load: ' + e.message; });

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 export const G = 1.62;                       // lunar gravity, m/s^2
-const V = () => new THREE.Vector3(), R = .409, WB = 1.143, TR = .915, M = 700, COM = .74;
+const V = () => new THREE.Vector3(), R = .409, WB = 1.143, TR = .915, M = 700, COM = .74, LOW = .16;
 export const MODES = { REAL: { name: 'LRV', vmax: 3.9, power: 800, force: 150 }, SPORT: { name: 'SPORT', vmax: 11, power: 5200, force: 330 } };
 const I = new THREE.Vector3(430, 520, 250);  // pitch, yaw, roll inertia about the centre of mass
 
@@ -35,12 +35,12 @@ export class Rover {
       const sn = Math.sin(bt) * R, cs = Math.cos(bt) * R; h.c.copy(p).add(hub).addScaledVector(wf, sn).addScaledVector(up, -cs);
       g.normal(h.c.x, h.c.z, h.n, .16); if (Math.abs(bt) > .3) { T.a.copy(wf).multiplyScalar(-Math.sin(bt)).addScaledVector(up, Math.cos(bt)); h.n.lerp(T.a, .6).normalize(); }
       const x = h.s + .05, stop = Math.max(0, h.s - .055); let N = 5600 * x + 34000 * stop + Math.max(-900, Math.min(2600, h.sv * (h.sv > 0 ? 720 : 900))) + (stop > 0 ? Math.max(0, h.sv) * 1500 : 0); N = Math.max(0, Math.min(9000, N)); h.load += (N - h.load) * .25; if (h.sv > .6) this.bump = Math.max(this.bump, Math.min(1, h.sv * N / 5000));
-      const arm = T.a.copy(h.c).sub(p), pv = T.b.copy(w).cross(arm).add(v);
+      const arm = T.a.copy(h.c).sub(p).addScaledVector(up, LOW), pv = T.b.copy(w).cross(arm).add(v);
       const tf = wf.addScaledVector(h.n, -wf.dot(h.n)).normalize(), tl = ax.addScaledVector(h.n, -ax.dot(h.n)).addScaledVector(tf, -ax.dot(tf)).normalize();
-      const vl = pv.dot(tf), vs = pv.dot(tl), mu = .78, surf = h.om * R;
+      const vl = pv.dot(tf), vs = pv.dot(tl), mu = .74, surf = h.om * R;
       // drive: constant force up to the power limit, governed at the top speed
       const fMax = Math.min(mode.force, mode.power / 4 / Math.max(.3, Math.abs(surf))), over = Math.sign(this.drive) * surf - mode.vmax * (this.drive < 0 ? .4 : 1); let tq = this.drive * fMax * R * Math.max(0, Math.min(1, -over * 1.6)); used += Math.abs(tq * h.om);
-      const den = Math.max(Math.abs(vl), 1.1), sx = (surf - vl) / den, sy = -vs / Math.max(Math.abs(vl), .9), sl = Math.hypot(sx, sy * .85), pk = sl > 1e-5 ? mu * N * Math.tanh(sl * 5.2) / sl : 0; const Fx = pk * sx, Fy = pk * sy * .85;
+      const den = Math.max(Math.abs(vl), 1.1), sx = (surf - vl) / den, sy = -vs / Math.max(Math.abs(vl), .9), sl = Math.hypot(sx, sy * .85), pk = sl > 1e-5 ? mu * N * Math.tanh(sl * 7) / sl : 0; const Fx = pk * sx, Fy = pk * sy * .85;
       const brk = this.in.brake * 420 + (Math.abs(this.drive) < .03 ? 26 : 0) + 7 + N * .018; // brakes, motor drag, soil compaction
       h.om += (tq - Fx * R) / 2.2 * dt; const db = brk * R / 2.2 * dt; h.om = Math.abs(h.om) < db ? 0 : h.om - Math.sign(h.om) * db;
       h.th += h.om * dt; h.slip = surf - vl; h.vs.copy(pv);
@@ -53,7 +53,7 @@ export class Rover {
       const vt = pv.addScaledVector(n, -vn), s = vt.length(), F = T.wh.copy(n).multiplyScalar(N); if (s > 1e-3) F.addScaledVector(vt, -Math.min(.7 * N, s * 500) / s); T.F.add(F); T.T.add(r.cross(F));
     }
     v.addScaledVector(T.F, dt / M); T.iq.copy(q).invert(); const tb = T.T.applyQuaternion(T.iq), wb = T.a.copy(w).applyQuaternion(T.iq);
-    const Lx = I.x * wb.x, Ly = I.y * wb.y, Lz = I.z * wb.z; wb.x += (tb.x - (wb.y * Lz - wb.z * Ly)) / I.x * dt; wb.y += (tb.y - (wb.z * Lx - wb.x * Lz)) / I.y * dt; wb.z += (tb.z - (wb.x * Ly - wb.y * Lx)) / I.z * dt; wb.multiplyScalar(1 - .06 * dt);
+    const Lx = I.x * wb.x, Ly = I.y * wb.y, Lz = I.z * wb.z; wb.x += (tb.x - (wb.y * Lz - wb.z * Ly)) / I.x * dt; wb.y += (tb.y - (wb.z * Lx - wb.x * Lz)) / I.y * dt; wb.z += (tb.z - (wb.x * Ly - wb.y * Lx)) / I.z * dt; wb.multiplyScalar(1 - .06 * dt); wb.z *= 1 - .9 * dt; if (!this.wheels.some(h => h.touch)) { wb.x *= 1 - .8 * dt; wb.z *= 1 - .8 * dt; } // crew leaning into it
     if (as < .06 && Math.abs(this.drive) < .03) { v.multiplyScalar(1 - 5 * dt); wb.multiplyScalar(1 - 5 * dt); }
     w.copy(wb).applyQuaternion(q); p.addScaledVector(v, dt); const a = w.length() * dt; if (a > 1e-9) q.premultiply(T.dq.setFromAxisAngle(T.b.copy(w).normalize(), a)).normalize(); this.odo += as * dt;
   }
