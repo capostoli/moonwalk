@@ -184,8 +184,8 @@ export class Terrain {
           vec2 qa=rot(uRotA,p), qb=rot(uRotB,p), qc=rot(uRotA.yxwz,p)*31.7, qd=qb.yx*21.3; float mo=detMod(p);
           vec4 A=texture(tDA,qa), B=texture(tDB,qb); vec2 sA=unrot(uRotA,A.yz)*mo, sB=unrot(uRotB,B.yz);
           vec2 sd=sA+sB, sm=vec2(0.);
-          float nf=smoothstep(34.,4.,vD);
-          if(nf>0.){ vec4 C=texture(tDB,qc), D=texture(tDA,qd); sm=(C.zy*.55+D.yz*.55)*nf; }       // centimetre clods
+          float nf=smoothstep(60.,5.,vD);
+          if(nf>0.){ vec4 C=texture(tDB,qc), D=texture(tDA,qd); sm=(C.zy*1.15+D.yz*.8)*nf; }       // centimetre clods
           float gr=0.; float gf=smoothstep(9.,1.,vD); if(gf>0.){ gr=(vn(p*170.)+vn(p*390.)-1.)*gf; }
           // wheel tracks
           vec2 st=vec2(0.); float dk=0.; vec2 t0=abs(p-uT0.xy)*uT0.z, t1=abs(p-uT1.xy)*uT1.z; float k0=smoothstep(.48,.44,max(t0.x,t0.y)), k1=smoothstep(.48,.44,max(t1.x,t1.y));

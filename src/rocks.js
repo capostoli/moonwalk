@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { HEIGHT, LIGHT } from './glsl.js';
 const rnd = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 2147483647 ^ 0x5bd1e995); return () => { h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
 const CLASSES = [
-  { cell: 4, reach: 22, dens: 3.2, rmin: .012, rmax: .06, pow: 1.9, cap: 9000 },
-  { cell: 16, reach: 110, dens: .075, rmin: .06, rmax: .30, pow: 1.9, cap: 6000 },
-  { cell: 64, reach: 900, dens: .0011, rmin: .30, rmax: 2.4, pow: 1.7, cap: 6000 },
+  { cell: 4, reach: 22, dens: 2.6, rmin: .010, rmax: .06, pow: 1.9, cap: 9000 },
+  { cell: 16, reach: 110, dens: .034, rmin: .06, rmax: .30, pow: 1.9, cap: 6000 },
+  { cell: 64, reach: 900, dens: .0006, rmin: .30, rmax: 2.4, pow: 1.7, cap: 6000 },
 ];
 export class Rocks {
   constructor(terrain, geos) {
@@ -29,7 +29,7 @@ export class Rocks {
     const C = CLASSES[k], r = rnd(ix, iz, k + 7), S = C.cell, cx = (ix + .5) * S, cz = (iz + .5) * S, t = this.t;
     const e = 6, sl = Math.hypot(t.macro(cx + e, cz) - t.macro(cx - e, cz), t.macro(cx, cz + e) - t.macro(cx, cz - e)) / (2 * e), al = t.albedo(cx, cz);
     // real brightness marks fresh, blocky ground; steep rille walls shed blocks; the rest comes in clumps
-    const cl = Math.sin(cx * .031 + Math.sin(cz * .023) * 2.1) * Math.sin(cz * .027 + 1.7 * Math.sin(cx * .019)), f = Math.max(.12, .75 + .85 * cl) * (1 + 5 * Math.max(0, al - 1.05)) * (1 + 7 * Math.max(0, sl - .28));
+    const cl = Math.sin(cx * .031 + Math.sin(cz * .023) * 2.1) * Math.sin(cz * .027 + 1.7 * Math.sin(cx * .019)), f = Math.max(.06, .45 + .9 * cl) * (1 + 5 * Math.max(0, al - 1.05)) * (1 + 7 * Math.max(0, sl - .28));
     const n = Math.floor(C.dens * S * S * Math.min(6, f) + r());
     for (let i = 0; i < n; i++) {
       const x = (ix + r()) * S, z = (iz + r()) * S, q = Math.min(C.rmax, C.rmin * Math.pow(1 - r() * .999, -1 / C.pow)), ty = Math.floor(r() * 8), yaw = r() * 6.283, tilt = (r() - .5) * .9, sq = .6 + r() * .4, bury = r();

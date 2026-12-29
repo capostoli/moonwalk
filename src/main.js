@@ -18,13 +18,13 @@ const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
     float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
     vec3 film(vec3 x){ // reversal-film style curve: firm toe, long shoulder
       x*=.62; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
-    void main(){ vec2 d=u-.5; float r2=dot(d,d); vec3 c=vec3(texture(t,u+d*r2*.0035).r,texture(t,u).g,texture(t,u-d*r2*.0035).b); c*=uE*(1.-.55*r2);
+    void main(){ vec2 d=u-.5; float r2=dot(d,d); vec3 c=texture(t,u).rgb; c*=uE*(1.-.55*r2);
       c=film(c); c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); float l=dot(c,vec3(.3,.6,.1)); c+=(h(gl_FragCoord.xy+fract(uT)*917.)-.5)*mix(.030,.016,l); o=vec4(c,1.); }` })); post.frustumCulled = false;
 const pcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 function resize() {
   const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio, +(Q.get('pr') ?? 1.5)) * (S.scale ?? 1); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
   const W = Math.floor(w * pr), H = Math.floor(h * pr); rt?.dispose(); const dt = new THREE.DepthTexture(W, H, THREE.FloatType); rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, depthTexture: dt }); fu.t.value = rt.texture; fu.uR.value.set(W, H);
-  if (!bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(W, H), .22, .75, 1.0); } bloom.setSize(W, H); S.H = H;
+  if (!bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(W, H), .10, .6, 1.0); } bloom.setSize(W, H); S.H = H;
 }
 addEventListener('resize', resize);
 
@@ -34,7 +34,7 @@ let sky, shadows, pmrem, envScene, rover, rocks, tracks, dust, hud, envRT;
 function setSun(i) {
   S.sun = i; const d = sky.setSun(SUNS[i].h); terrain.setSun(d); shadows.invalidate(); const e = d.y;
   // meter off a flat patch of mare, side lit
-  S.exposure = .60 / Math.pow(Math.max(.10, e), .62); terrain.uniforms.uAmb.value = .010; 
+  S.meter = 0; terrain.uniforms.uAmb.value = .009;
   envScene.u.s.value.copy(d); const n = pmrem.fromScene(envScene, .02, .1, 100); envRT?.dispose(); envRT = n; scene.environment = n.texture; sunLight.position.copy(d);
   document.querySelectorAll('#suns button').forEach((b, k) => b.classList.toggle('sel', k === i));
 }
@@ -58,7 +58,7 @@ async function boot() {
   hud = S.hud = new Hud(terrain, rover, S);
   for (const [i, s] of SUNS.entries()) { const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => setSun(i); $('#suns').append(b); }
   for (const m of Object.values(MODES)) { const b = document.createElement('button'); b.textContent = m === MODES.REAL ? 'Real, 14 km/h' : 'Sport, 40 km/h'; b.onclick = () => setMode(m); b._m = m; $('#modes').append(b); }
-  await (S.extra?.() ?? 0); setSun(+(Q.get('sun') ?? 1)); setMode(MODES.SPORT); spawn();
+  await (S.extra?.() ?? 0); setSun(+(Q.get('sun') ?? 0)); setMode(MODES.SPORT); spawn();
   bar.style.width = '100%'; $('#load').hidden = true; stat.hidden = true; $('#go').hidden = false; S.state = 'menu'; S.ready = true; renderer.setAnimationLoop(frame);
 }
 function setMode(m) { rover.mode = m; document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('sel', b._m === m)); }
@@ -94,8 +94,8 @@ function throwDust(dt) {
   const f = new V3(0, 0, -1).applyQuaternion(rover.q), r = new V3(1, 0, 0).applyQuaternion(rover.q);
   for (const w of rover.wheels) {
     tracks.add(w.id, w.c.x, w.c.z, .018 + Math.min(.022, w.load * 3e-5), Math.min(1, Math.abs(w.slip) / 3), w.touch && w.load > 5); if (!w.touch || w.load < 20) continue;
-    const rim = Math.abs(w.om * .409), sl = Math.abs(w.slip), rate = Math.min(1500, rim * rim * 11 + sl * 230 + rim * 24) * Math.min(1.4, w.load / 280); w.acc = (w.acc ?? 0) + rate * dt; const dir = Math.sign(w.om) || 1, cs = Math.cos(w.a), sn = Math.sin(w.a);
-    while (w.acc > 1) { w.acc--; const fan = Math.random(), th = .12 + fan * fan * 1.15, sp = rim * (.45 + .62 * Math.random()), o = (Math.random() - .5) * .23;
+    const rim = Math.abs(w.om * .409), sl = Math.abs(w.slip), rate = Math.min(2600, rim * rim * 34 + sl * 420 + rim * 60) * Math.min(1.4, w.load / 280); w.acc = (w.acc ?? 0) + rate * dt; const dir = Math.sign(w.om) || 1, cs = Math.cos(w.a), sn = Math.sin(w.a);
+    while (w.acc > 1) { w.acc--; const fan = Math.random(), th = .06 + fan * fan * .72, sp = Math.min(6, rim) * (.25 + .60 * Math.random()), o = (Math.random() - .5) * .23;
       tv.copy(f).multiplyScalar(cs).addScaledVector(r, sn); tmp.copy(w.c).addScaledVector(tv, -dir * .08).addScaledVector(r, o); tmp.y += .01;
       // leaves the rim tangentially: backward relative to the hub, carried forward with the rover
       const vx = rover.v.x - tv.x * dir * sp * Math.cos(th), vz = rover.v.z - tv.z * dir * sp * Math.cos(th), vy = sp * Math.sin(th) * .82 + Math.random() * .12, sc = .10 + rim * .055;
@@ -122,19 +122,26 @@ function camera(dt) {
   cam.updateProjectionMatrix(); cam.updateMatrixWorld(); first = false;
 }
 
+// Eye adaptation: meter the ground the camera is actually facing with the same reflectance model the shader uses.
+function hapke(m0, m, cg) { const w = .238, b = .27, b2 = b * b, tg = Math.sqrt(Math.max(0, (1 - cg) / (1 + cg + 1e-4))), B = 1.45 / (1 + tg / .075), P = .78 * (1 - b2) / (1 - 2 * b * cg + b2) ** 1.5 + .22 * (1 - b2) / (1 + 2 * b * cg + b2) ** 1.5, y = Math.sqrt(1 - w); return w / 12.566 * m0 / (m0 + m) * ((1 + B) * P + (1 + 2 * m0) / (1 + 2 * m0 * y) * (1 + 2 * m) / (1 + 2 * m * y) - 1); }
+function meter(dt) {
+  const s = sky.sunDir, d = tv; let sum = 0, n = 0; cam.getWorldDirection(d); const yaw = Math.atan2(d.x, -d.z), pit = Math.min(-.06, Math.asin(d.y));
+  for (const a of [-.45, 0, .45]) for (const q of [0, .12, .35]) { const p = Math.max(-1.45, Math.min(-.05, pit + .1 - q)), c = Math.cos(p), x = -Math.sin(yaw + a) * c, y = -Math.sin(p), z = Math.cos(yaw + a) * c; sum += Math.log(hapke(Math.max(.03, s.y), y, x * s.x + y * s.y + z * s.z)); n++; }
+  const L = Math.exp(sum / n) * E0, lit = terrain.sunlit(cam.position.x, cam.position.z), t = Math.log(.225 / Math.pow(L, .88) / Math.pow(.42, .12) / (.45 + .55 * lit)); S.meter = S.meter ? S.meter + (t - S.meter) * (1 - Math.exp(-dt * 2.2)) : t; S.exposure = Math.exp(S.meter);
+}
 let last = 0, acc = 0, slow = 0; const DT = 1 / 240;
 function frame(now) { const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; tick(dt); }
 function tick(dt) {
   const play = S.state === 'play';
   if (play && !S.hold) { S.time += dt; input(dt); acc += dt; rover.bump *= Math.exp(-dt * 9); while (acc >= DT) { rover.step(DT); acc -= DT; } throwDust(dt); S.battery = Math.max(0, S.battery - rover.power * dt / 2.4e7); hud.update(dt, snd); snd.update(rover.speed, Math.abs(rover.drive), rover.bump); }
   else if (S.state === 'menu') { S.menuT = (S.menuT ?? 0) + dt; S.orbit.yaw = S.kind ? S.orbit.yaw + dt * .03 : 2.35 + Math.sin(S.menuT * .05) * .5; S.orbit.pitch = .10; }
-  rover.sync(sky.earthDir); camera(dt); render();
+  rover.sync(sky.earthDir); camera(dt); meter(dt); render();
 }
 function render() {
   renderer.info.reset(); rocks.update(rover.p.x, rover.p.z); if (rocks.changed) { rocks.changed = false; shadows.c[1].at.x = 1e9; }
   sky.update(cam, E0); terrain.update(cam); tracks.update(rover.p.x, rover.p.z); rover.obj.updateMatrixWorld(); shadows.render(rover.p, sky.sunDir);
   const l = terrain.sunlit(rover.p.x, rover.p.z), e = sky.sunDir.y; dust.u.uL.value.setRGB(.26, .243, .222).multiplyScalar(E0 / 9 * l * (.35 + e)); dust.u.uSun.value.copy(sky.sunDir); dust.update(S.time, S.H);
   fu.uE.value = S.exposure * 2 ** S.ev; fu.uT.value = S.time + performance.now() * .001 % 1;
-  renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam); bloom.render(renderer, null, rt, 0, false); renderer.setRenderTarget(null); renderer.render(post, pcam);
+  renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam); bloom.threshold = 2.2 / fu.uE.value; bloom.render(renderer, null, rt, 0, false); renderer.setRenderTarget(null); renderer.render(post, pcam);
 }
 Object.assign(S, { tick, setSun, setMode, start, spawn, SITES, MODES, photo, render }); boot().catch(e => { console.error(e); $('#stat').textContent = 'Could not load: ' + e.message; });

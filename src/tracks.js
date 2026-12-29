@@ -21,7 +21,7 @@ export class Tracks {
           float n=fract(sin(dot(floor(vec2(v.x*9.,v.y*40.)),vec2(12.9,78.2)))*43758.5)-.5;
           float h=v.z*(-fl+.55*berm+.42*tread*(1.-v.w)+n*.10*(fl+berm)+v.w*.25*n);
           o=vec4(h,fl*(.75+.25*tread)+berm*.35,0.,max(fl,smoothstep(.0,.35,berm))); }` });
-    this.mesh = new THREE.Mesh(g, this.m); this.mesh.frustumCulled = false; this.cam = new THREE.Camera(); this.q = []; this.last = {};
+    this.mesh = new THREE.Mesh(g, this.m); this.mesh.frustumCulled = false; this.cam = new THREE.OrthographicCamera(); this.q = []; this.last = {};
   }
   /** Extend the rut under one wheel. */
   add(id, x, z, depth, slip, touching) {

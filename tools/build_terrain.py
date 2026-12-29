@@ -61,6 +61,25 @@ def delight(img, nx, ny, valid):
     print('   delight coef', np.round(c[:3], 2), 'r2', 1-((y-A@c)**2).mean()/y.var())
     return img/np.maximum(pred, c[0]*.30)
 
+def detail(n, size, rmin, rmax, dens, seed, rough):
+    rng = np.random.default_rng(seed); z = np.zeros((n, n), 'f8'); res = size/n
+    f = np.fft.fftfreq(n, 1/n); kr = np.hypot(*np.meshgrid(f, f)); kr[0, 0] = 1
+    ph = np.fft.fft2(rng.normal(size=(n, n))); fb = np.real(np.fft.ifft2(ph/kr**1.75*(kr > 3))); z += fb/fb.std()*rough
+    N = int(dens*size*size*(1/rmin**2-1/rmax**2)); u = rng.random(N); R = (1/rmin**2-u*(1/rmin**2-1/rmax**2))**-.5
+    for r in np.sort(R)[::-1]:
+        cx, cy = rng.random(2)*n; age = rng.random()**.28; ext = r*2.3; w = int(ext/res)+2
+        ix, iy = np.arange(int(cx)-w, int(cx)+w+1), np.arange(int(cy)-w, int(cy)+w+1)
+        X, Y = np.meshgrid((ix-cx)*res, (iy-cy)*res); an = np.arctan2(Y, X); d = np.hypot(X, Y)/r
+        d = d*(1+.035*np.sin(an*2+rng.random()*6)+.02*np.sin(an*3+rng.random()*6))
+        dep = r*(.38*(1-age)+.045); rim = dep*.24
+        bowl = np.where(d < 1, -dep*(1-d**2)**(1+.6*age)+rim*d**4, rim*np.exp(-(d-1)/(.35+.35*age))); bowl *= np.clip((2.3-d)/.6, 0, 1)
+        g = np.ix_(iy % n, ix % n); old = z[g]; k = np.clip(1.15-d, 0, 1)*.6*(1-age); z[g] = old*(1-k)+bowl
+        return z-np.mean(z)
+def details():
+    dA = ndi.gaussian_filter(detail(1024, 96.0, .55, 6.0, .017, 4, .06), 1.0, mode='wrap')
+    dB = ndi.gaussian_filter(detail(1024, 17.0, .045, .5, .034, 9, .013), .7, mode='wrap')
+    write_h('detailA.bin', dA, .0005); write_h('detailB.bin', dB, .0001); return dA, dB
+if '--detail' in __import__('sys').argv: details(); raise SystemExit
 print('SLDEM'); L0, L1, L2 = LEVELS
 with rasterio.open(RAW/'SLDEM2015_512_00N_30N_000_045.JP2') as s:
     r, c = s.index(LON0, LAT0); print('sldem LM raw', s.read(1, window=((r, r+1), (c, c+1))))
@@ -110,23 +129,7 @@ a = np.clip(ndi.distance_transform_edt(v)/50, 0, 1); q = np.clip(1+.5*(np.where(
 s0 = alb.reshape(512, 16, 512, 16).mean((1, 3)); q[k:k+512, k:k+512] = q[k:k+512, k:k+512]*(1-t)+s0*t
 Image.fromarray((np.clip(q/2, 0, 1)**(1/2.2)*255+.5).astype('u1')).save(OUT/'albedo1.webp', quality=90, method=6)
 
-print('detail tiles')
-def detail(n, size, rmin, rmax, dens, seed, rough):
-    rng = np.random.default_rng(seed); z = np.zeros((n, n), 'f8'); res = size/n
-    f = np.fft.fftfreq(n, 1/n); kr = np.hypot(*np.meshgrid(f, f)); kr[0, 0] = 1
-    ph = np.fft.fft2(rng.normal(size=(n, n))); fb = np.real(np.fft.ifft2(ph/kr**1.75*(kr > 3))); z += fb/fb.std()*rough
-    N = int(dens*size*size*(1/rmin**2-1/rmax**2)); u = rng.random(N); R = (1/rmin**2-u*(1/rmin**2-1/rmax**2))**-.5
-    for r in np.sort(R)[::-1]:
-        cx, cy = rng.random(2)*n; age = rng.random()**.28; ext = r*2.3; w = int(ext/res)+2
-        ix, iy = np.arange(int(cx)-w, int(cx)+w+1), np.arange(int(cy)-w, int(cy)+w+1)
-        X, Y = np.meshgrid((ix-cx)*res, (iy-cy)*res); an = np.arctan2(Y, X); d = np.hypot(X, Y)/r
-        d = d*(1+.035*np.sin(an*2+rng.random()*6)+.02*np.sin(an*3+rng.random()*6))
-        dep = r*(.38*(1-age)+.045); rim = dep*.24
-        bowl = np.where(d < 1, -dep*(1-d**2)**(1+.6*age)+rim*d**4, rim*np.exp(-(d-1)/(.35+.35*age))); bowl *= np.clip((2.3-d)/.6, 0, 1)
-        g = np.ix_(iy % n, ix % n); old = z[g]; k = np.clip(1.15-d, 0, 1)*.6*(1-age); z[g] = old*(1-k)+bowl
-        return z-np.mean(z)
-dA = ndi.gaussian_filter(detail(1024, 96.0, .55, 6.0, .010, 4, .06), 1.2, mode='wrap'); dB = ndi.gaussian_filter(detail(1024, 17.0, .045, .5, .015, 9, .010), .8, mode='wrap')
-write_h('detailA.bin', dA, .0005); write_h('detailB.bin', dB, .0001)
+dA, dB = details()
 write_h('height0.bin', h0, .01); write_h('height1.bin', h1, .05); write_h('height2.bin', g2, .5)
 (OUT/'terrain.json').write_text(json.dumps(dict(lat0=LAT0, lon0=LON0, radius=RM, lmElevation=float(z0), levels=LEVELS, quant=[.01, .05, .5], detail=[dict(n=1024, size=96.0, q=.0005), dict(n=1024, size=17.0, q=.0001)]), indent=1))
 # debug sheets
