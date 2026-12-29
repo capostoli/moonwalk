@@ -28,10 +28,16 @@ export function solid(m, terrain, dust = .5) {
 #endif
         float dA=clamp(smoothstep(.72,.18,dn-dq*.55-dU*.12+.12)*dq*1.35,0.,.95);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.104,.092),dA); roughnessFactor=mix(roughnessFactor,.98,dA)+(nn3(vOP*60.)-.5)*.10;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#ifdef FOIL
+        { // hand-wrapped Kapton: flat facets between creases, each throwing its own glint
+          vec3 q=vOP*vec3(9.,9.,12.); q+=1.3*vec3(nn3(vOP*5.),nn3(vOP*5.+9.),nn3(vOP*5.+21.)); vec3 c=floor(q), w=vec3(0.); float d1=9.; for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) for(int z=-1;z<=1;z++){ vec3 g=c+vec3(x,y,z), o=vec3(hh3(g),hh3(g+17.),hh3(g+31.)); float d=dot(q-g-o,q-g-o); if(d<d1){ d1=d; w=o; } }
+          vec3 fine=vec3(nn3(vOP*46.),nn3(vOP*46.+7.),nn3(vOP*46.+15.))-.5; normal=normalize(normal+(w-.5)*.80+fine*.55); }
+#endif`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-dA;')
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
-        { float sS=macroShadow(vWP.xz); if(sS>0.) sS*=objShadow(vWP,normalize(vWN)*(gl_FrontFacing?1.:-1.)); reflectedLight.directDiffuse*=sS; reflectedLight.directSpecular*=sS; }`);
+        { float sS=macroShadow(vWP.xz); if(sS>0.) sS*=objShadow(vWP,normalize(vWN)*(gl_FrontFacing?1.:-1.)); reflectedLight.directDiffuse*=sS; reflectedLight.directSpecular*=sS; float sm=max(reflectedLight.directSpecular.r,1e-6), lm=uSunE*.55; reflectedLight.directSpecular*=lm/(lm+sm); } // a glint fills only part of a pixel, so it cannot flood the lens`);
   };
-  m.customProgramCacheKey = () => 'solid' + (m.defines?.FLEX ?? '') + (m.defines?.GRIME ? 'g' : '');
+  m.customProgramCacheKey = () => 'solid' + (m.defines?.FLEX ?? '') + (m.defines?.GRIME ? 'g' : '') + (m.defines?.FOIL ? 'f' : '');
 }
-export const solidify = (root, terrain, dust = {}, dirty = false) => root.traverse(o => { if (o.isMesh) { o.layers.enable(1); for (const m of [].concat(o.material)) { if (dirty) m.defines = { ...m.defines, GRIME: 1 }; solid(m, terrain, dust[m.name] ?? dust.default ?? .5); } } });
+export const solidify = (root, terrain, dust = {}, dirty = false) => root.traverse(o => { if (o.isMesh) { o.layers.enable(1); for (const m of [].concat(o.material)) { if (/foil/.test(m.name)) m.defines = { ...m.defines, FOIL: 1 }; if (dirty) m.defines = { ...m.defines, GRIME: 1 }; solid(m, terrain, dust[m.name] ?? dust.default ?? .5); } } });

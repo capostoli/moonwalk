@@ -31,6 +31,8 @@ Three ways to play:
 - **Time trial.** Twelve gates on the plain south-west of the lander. Your best time is kept for each power setting.
 - **Free drive.** Go anywhere in an 8 km square of 2 m terrain, and further if you like.
 
+![Parked by the lunar module](docs/lander.jpg)
+
 ![Side view with Mons Hadley Delta behind](docs/side.jpg)
 
 ![Tread prints in the soil](docs/tracks.jpg)
