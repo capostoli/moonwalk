@@ -23,6 +23,8 @@ const across = deg => { const r = new Rover(side(deg)); r.mode = MODES.REAL; r.p
 let s = across(15); ok('crab angle driving across 15 degrees', s.crab, 0, 12, ' deg'); ok('lean there', s.tilt, 14, 20, ' deg'); s = across(25); ok('lean across 25 degrees, no rollover', s.tilt, 23, 33, ' deg');
 // in flight only gravity acts
 r = make(); go(r, 10, { brake: 1 }); ok('wheel loads add up to the weight', r.wheels.reduce((a, h) => a + h.load, 0) / (700 * G) * 100, 99, 101, ' %'); r.p.y += 3; const y0 = r.p.y; go(r, 1, {}); ok('free fall in the first second', y0 - r.p.y, .80, .82, ' m');
+// rolling back over your own tracks takes less work than fresh soil
+const cost = () => { r.place(0, 0, 0); go(r, 2, { brake: 1 }); go(r, 10, { throttle: 1 }); const z = r.p.z; let e = 0; go(r, 10, { throttle: 1 }, () => { e += r.power / 240; }); return e / (z - r.p.z); }; r = make(); r.ruts.clear(); const fresh = cost(); ok('energy in old ruts against fresh soil', cost() / fresh * 100, 60, 95, ' %');
 // halving the step must not change the result
 const far = n => { const r = make(); Object.assign(r.in, { throttle: 1, steer: .15, brake: 0 }); for (let k = 0; k < 10 * n; k++) r.step(1 / n); return r.p.clone(); }; ok('path change after 10 s when the time step is halved', far(240).distanceTo(far(480)), 0, .5, ' m');
 process.exit(bad ? 1 : 0);

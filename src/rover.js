@@ -11,7 +11,7 @@ const I = new THREE.Vector3(430, 520, 250);  // pitch, yaw, roll inertia about t
 export class Rover {
   constructor(ground) {
     this.ground = ground; this.p = V(); this.v = V(); this.q = new THREE.Quaternion(); this.w = V(); this.mode = MODES.SPORT;
-    this.in = { throttle: 0, steer: 0, brake: 0 }; this.steer = 0; this.drive = 0; this.odo = 0; this.bump = 0; this.power = 0;
+    this.in = { throttle: 0, steer: 0, brake: 0 }; this.steer = 0; this.drive = 0; this.odo = 0; this.ruts = new Map(); this.bump = 0; this.power = 0;
     this.wheels = [['FL', -1, -1], ['FR', 1, -1], ['RL', -1, 1], ['RR', 1, 1]].map(([id, sx, sz]) => ({ id, sx, sz, base: new THREE.Vector3(sx * TR, R - COM, sz * WB), s: 0, sv: 0, om: 0, th: 0, a: 0, load: 0, slip: 0, touch: false, c: V(), n: new THREE.Vector3(0, 1, 0), vs: V() }));
     this.hull = []; for (const x of [-.5, .5]) for (const z of [-1.55, 0, 1.55]) this.hull.push(new THREE.Vector3(x, .42 - COM, z)); for (const x of [-.55, .55]) for (const z of [-.1, .5]) this.hull.push(new THREE.Vector3(x, 1.75 - COM, z)); this.hull.push(new THREE.Vector3(-.36, 1.9 - COM, -1.5));
   }
@@ -48,7 +48,9 @@ export class Rover {
       // soil shear: grip builds with slip and never exceeds what the ground can bear
       const den = Math.max(Math.abs(vl), Math.abs(surf), .45), sx = (surf - vl) / den, sy = -vs / den, sl = Math.hypot(sx, sy), pk = sl > 1e-5 ? shear(N, sl) / sl : shear(N, 1e-5) / 1e-5, Fx = pk * sx, Fy = pk * sy;
       // work done pressing the rut (soil flung out by a spinning wheel costs less than soil pressed down); the rear wheels run in ground the front pair has already packed
-      const zc = h.y0 + .35 * h.dig, Rc = SOIL.b * SOIL.k * zc * zc / 2 * (h.sz > 0 ? .45 : 1) * Math.max(-1, Math.min(1, vl / .12));
+      const cell = Math.round(h.c.x * 4) * 131072 + Math.round(h.c.z * 4); if (cell !== h.cell) { // remember 25 cm squares already rolled flat, to within the last few metres
+        h.cell = cell; const at = this.ruts.get(cell); h.packed = at !== undefined && Math.abs(this.odo - at) > 5; if (at === undefined) { this.ruts.set(cell, this.odo); if (this.ruts.size > 3e5) this.ruts.delete(this.ruts.keys().next().value); } }
+      const zc = h.y0 + .35 * h.dig, Rc = SOIL.b * SOIL.k * zc * zc / 2 * (h.sz > 0 || h.packed ? .45 : 1) * Math.max(-1, Math.min(1, vl / .12));
       h.dig = Math.max(0, Math.min(.04, h.dig + (Math.min(6, Math.abs(surf - vl)) * .010 * Math.min(1, N / 200) - h.dig * Math.abs(vl) * 1.6) * dt));
       const brk = this.in.brake * 420 + (Math.abs(this.drive) < .03 ? 26 : 0) + 5; // brakes, motor drag, bearings
       h.om += (tq - Fx * R) / 2.2 * dt / (1 + pk / den * R * R * dt / 2.2); const db = brk * R / 2.2 * dt; h.om = Math.abs(h.om) < db ? 0 : h.om - Math.sign(h.om) * db;
