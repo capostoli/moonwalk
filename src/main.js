@@ -109,7 +109,7 @@ const tmp = new V3(), tv = new V3(), nn = new V3();
 function throwDust(dt) {
   const f = new V3(0, 0, -1).applyQuaternion(rover.q), r = new V3(1, 0, 0).applyQuaternion(rover.q);
   for (const w of rover.wheels) {
-    tracks.add(w.id, w.c.x, w.c.z, .018 + Math.min(.022, w.load * 3e-5), Math.min(1, Math.abs(w.slip) / 3), w.touch && w.load > 5); if (!w.touch || w.load < 20) continue;
+    tracks.add(w.id, w.c.x, w.c.z, Math.min(.05, .006 + w.z), Math.min(1, Math.abs(w.slip) / 3), w.touch && w.load > 5); if (!w.touch || w.load < 20) continue;
     const rim = Math.abs(w.om * .409), sl = Math.abs(w.slip), rate = Math.min(9000, rim * rim * 130 + sl * 1500 + rim * 200) * Math.min(1.4, w.load / 280); w.acc = (w.acc ?? 0) + rate * dt; const dir = Math.sign(w.om) || 1, cs = Math.cos(w.a), sn = Math.sin(w.a);
     while (w.acc > 1) { w.acc--; const fan = Math.random(), th = .06 + fan * fan * .72, sp = Math.min(6, rim) * (.25 + .60 * Math.random()), o = (Math.random() - .5) * .23;
       tv.copy(f).multiplyScalar(cs).addScaledVector(r, sn); tmp.copy(w.c).addScaledVector(tv, -dir * .08).addScaledVector(r, o); tmp.y += .01;
@@ -155,7 +155,7 @@ function adapt(ms) { // drop resolution before frame rate if the GPU cannot keep
 }
 function frame(now) { adapt(now - last); const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; tick(dt); }
 function sim(dt) {
-  S.time += dt; input(dt); race.update(dt); acc += dt; rover.bump *= Math.exp(-dt * 9); while (acc >= DT) { rover.step(DT); acc -= DT; } bumpInto(0, 0, 4.4); const [ax, az] = local(26.13406, 3.62991); bumpInto(ax, az, 1.6); throwDust(dt); S.battery = Math.max(0, S.battery - rover.power * dt / 2.4e7);
+  S.time += dt; input(dt); race.update(dt); acc += dt; rover.bump *= Math.exp(-dt * 9); while (acc >= DT) { rover.step(DT); acc -= DT; } bumpInto(0, 0, 4.4); const [ax, az] = local(26.13406, 3.62991); bumpInto(ax, az, 1.6); throwDust(dt); S.battery = Math.max(0, S.battery - (rover.power / .7 + 40) * dt / 3.1e7);
 }
 function tick(dt) {
   padButtons();
