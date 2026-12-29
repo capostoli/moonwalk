@@ -10,14 +10,16 @@ export class Rocks {
   constructor(terrain, geos) {
     this.t = terrain; this.group = new THREE.Group(); this.keep = [];
     this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: terrain.uniforms,
-      vertexShader: 'precision highp sampler2D;\n' + /* glsl */`out vec3 vW, vN, vO; uniform vec3 uCam; void main(){ mat4 m=modelMatrix*instanceMatrix; vec4 w=m*vec4(position,1.); vW=w.xyz; vN=mat3(m)*(normal/vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz))); vO=position*length(m[0].xyz)+m[3].xyz*.37; vec2 d=w.xz-uCam.xz; w.y-=dot(d,d)/3474800.; gl_Position=projectionMatrix*viewMatrix*w; }`,
+      vertexShader: 'precision highp sampler2D;\n' + /* glsl */`out vec3 vW, vN, vO; uniform vec3 uCam; void main(){ mat4 m=modelMatrix*instanceMatrix; vec4 w=m*vec4(position,1.); vW=w.xyz; vN=mat3(m)*(normal/vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz))); vO=position*length(m[0].xyz)+fract(m[3].xyz*.137)*19.; vec2 d=w.xz-uCam.xz; w.y-=dot(d,d)/3474800.; gl_Position=projectionMatrix*viewMatrix*w; }`,
       fragmentShader: 'precision highp float; precision highp sampler2D; precision highp sampler2DShadow;\n' + HEIGHT + LIGHT + /* glsl */`in vec3 vW, vN, vO; out vec4 o; uniform vec3 uCam;
         float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
         float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+1.),f.x),f.y),f.z); }
-        void main(){ vec3 V=uCam-vW; float D=length(V); V/=D; vec3 n=normalize(vN), g=n; float k=smoothstep(25.,3.,D);
-          if(k>0.){ float a=n3(vO*42.)+.5*n3(vO*110.); vec3 e=vec3(a-n3(vO*42.+vec3(.35,0,0))-.5*n3(vO*110.+vec3(.35,0,0)),a-n3(vO*42.+vec3(0,.35,0))-.5*n3(vO*110.+vec3(0,.35,0)),a-n3(vO*42.+vec3(0,0,.35))-.5*n3(vO*110.+vec3(0,0,.35))); n=normalize(n+e*.55*k); }
+        float cr(vec3 p){ float w=n3(p*2.1)*.16+n3(p*7.)*.035, a=abs(fract(dot(p,vec3(.36,.21,.52))*.9+w)-.5), b=abs(fract(dot(p,vec3(-.55,.38,.17))*.7+w*.8+.3)-.5); return smoothstep(.022,.0,a)*smoothstep(.46,.60,n3(p*.8+3.))+smoothstep(.016,.0,b)*smoothstep(.50,.62,n3(p*.7+11.))*.8; }
+        float rel(vec3 p, float f){ float h=n3(p*9.)*.030+n3(p*23.)*.013; h-=cr(p*2.6)*.012*f; if(f>.3){ vec3 g=p*34., c=floor(g); float v=length(fract(g)-.5-.25*(vec3(h31(c),h31(c+3.),h31(c+9.))-.5)); h-=smoothstep(.36,.16,v)*step(.55,h31(c+1.7))*.0055; h+=n3(p*70.)*.0045+n3(p*190.)*.0016*f; } return h; }
+        void main(){ vec3 V=uCam-vW; float D=length(V); V/=D; vec3 n=normalize(vN), g=n; float k=smoothstep(30.,2.,D), cv=0.;
+          if(D<60.){ float e=max(.0022,D*.0012), a=rel(vO,k); vec3 q=vec3(rel(vO+vec3(e,0,0),k),rel(vO+vec3(0,e,0),k),rel(vO+vec3(0,0,e),k))-a; q/=e; q-=n*dot(q,n); n=normalize(n-q*smoothstep(60.,20.,D)*1.05); cv=cr(vO*2.6)*k; }
           float sh=macroShadow(vW.xz); if(sh>0.) sh*=objShadow(vW,g);
-          float dust=smoothstep(.45,.95,n.y+.3*(n3(vO*9.)-.5)), al=mix(1.35,.95,dust)*(.86+.28*n3(vO*5.))*(.9+.2*n3(vO*60.)*k);
+          float dust=smoothstep(.45,.95,n.y+.3*(n3(vO*9.)-.5)), al=mix(1.35,.95,dust)*(.86+.28*n3(vO*5.))*(.9+.2*n3(vO*60.)*k)*(1.-.35*cv)*(1.+.35*k*smoothstep(.70,.82,n3(vO*95.)));
           vec3 w=clamp(mix(vec3(.262,.246,.228),vec3(.262,.238,.212),dust)*al,0.,.8), s2=vec3(uSun.xz/length(uSun.xz),0.);
           vec3 L=hapke(n,uSun,V,w)*uSunE*sh + w*uSunE*uAmb*(.45-.35*n.y+.6)*(1.-.5*dot(n.xz,s2.xy))*(.35+.65*clamp(uSun.y*2.2,0.,1.));
           o=vec4(L,1.); }` });
@@ -40,7 +42,7 @@ export class Rocks {
   }
   update(px, pz) {
     CLASSES.forEach((C, k) => {
-      const ix = Math.floor(px / C.cell), iz = Math.floor(pz / C.cell), a = this.at[k]; if (a && a[0] === ix && a[1] === iz) return; this.at[k] = [ix, iz];
+      const ix = Math.floor(px / C.cell), iz = Math.floor(pz / C.cell), a = this.at[k]; if (a && a[0] === ix && a[1] === iz && (k < 2 || Math.hypot(px - a[2], pz - a[3]) < 12)) return; this.at[k] = [ix, iz, px, pz];
       const R = Math.ceil(C.reach / C.cell), sets = this.sets.filter(s => s.cls === k), M = this._m ??= new THREE.Matrix4(), Q = this._q ??= new THREE.Quaternion(), E = this._e ??= new THREE.Euler(), P = this._p ??= new THREE.Vector3(), Sc = this._s ??= new THREE.Vector3();
       sets.forEach(s => s.m.forEach(m => m.count = 0));
       for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {

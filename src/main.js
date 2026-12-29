@@ -176,7 +176,7 @@ S.probe = all => {
 };
 function render() {
   renderer.info.reset(); rocks.update(rover.p.x, rover.p.z); if (rocks.changed) { rocks.changed = false; shadows.c[1].at.x = 1e9; }
-  sky.update(cam, E0); terrain.update(cam); tracks.update(rover.p.x, rover.p.z); rover.obj.updateMatrixWorld(); shadows.render(rover.p, sky.sunDir); S.probe(pFull); pFull = false;
+  sky.update(cam, E0); tracks.update(rover.p.x, rover.p.z); rover.obj.updateMatrixWorld(); shadows.render(rover.p, sky.sunDir); S.probe(pFull); pFull = false; terrain.update(cam); // after the probe, which borrows the ground mesh
   const l = terrain.sunlit(rover.p.x, rover.p.z), e = sky.sunDir.y; dust.u.uL.value.setRGB(.26, .243, .222).multiplyScalar(E0 / 9 * l * (.35 + e)); dust.u.uSun.value.copy(sky.sunDir); dust.update(S.time, S.H);
   fu.uE.value = S.exposure * 2 ** S.ev; fu.uT.value = S.time + performance.now() * .001 % 1;
   renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam); bloom.threshold = 2.2 / fu.uE.value; bloom.render(renderer, null, rt, 0, false); renderer.setRenderTarget(null); renderer.render(post, pcam);
