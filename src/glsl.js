@@ -50,11 +50,13 @@ float objShadow(vec3 wp, vec3 n){
 }
 // Hapke (1986) bidirectional reflectance, lunar-mare-like parameters. Returns radiance / irradiance.
 vec3 hapke(vec3 n, vec3 l, vec3 v, vec3 w){
-  float m0=dot(n,l), m=max(dot(n,v),.02); if(m0<=0.) return vec3(0.); 
+  // a bump-mapped facet turned away from the eye cannot be what the eye sees: swing it back to grazing
+  float nv=dot(n,v); if(nv<.10) n=normalize(n+v*(.10-nv)*1.05);
+  float m0=dot(n,l), m=max(dot(n,v),.02); if(m0<=0.) return vec3(0.);
   float cg=clamp(dot(l,v),-1.,1.), tg=sqrt(max(0.,(1.-cg)/(1.+cg+1e-4)));
   float B=1.45/(1.+tg/.075);
   const float b=.27; float b2=b*b, P=.78*(1.-b2)/pow(1.-2.*b*cg+b2,1.5)+.22*(1.-b2)/pow(1.+2.*b*cg+b2,1.5);
   vec3 y=sqrt(1.-w), H0=(1.+2.*m0)/(1.+2.*m0*y), H=(1.+2.*m)/(1.+2.*m*y);
-  return w/12.56637*m0/(m0+m)*((1.+B)*P+H0*H-1.);
+  return w/12.56637*smoothstep(0.,.12,m0)*m0/(m0+m)*((1.+B)*P+H0*H-1.);
 }
 `;
